@@ -180,8 +180,10 @@ test("caller refresh preserves scalar spans and refuses ambiguous real authority
   ]) assert.throws(() => refreshCodexCallerCapabilityContents(invalid, nextBase, { port: 4202 }));
 });
 
+// Rotation and recovery run several real, sequential ACL and config operations.
+const rotationTimeout = 60_000;
 for (const rollback of [false, true]) {
-test(`real caller rotation and rollback refresh multiline instructions before restoring running intent (${rollback ? "rollback" : "success"})`, { timeout: 30_000 }, t => {
+test(`real caller rotation and rollback refresh multiline instructions before restoring running intent (${rollback ? "rollback" : "success"})`, { timeout: rotationTimeout + 15_000 }, t => {
   const f = configFixture(t);
   const original = 'developer_instructions = """\n[documentation.example]\n# BEGIN codex-router-provider-managed\nbase_url = "http://127.0.0.1:4202/v1"\n# END codex-router-provider-managed\n"""\n';
   writeFileSync(f.config, original);
@@ -202,7 +204,7 @@ process.stdout.write(JSON.stringify({result,error,actions,commands,verifications
   const result = spawnSync(process.execPath, ["--input-type=module", "-e", code], {
     // Real journal transitions harden and verify each staging file. Each
     // scenario has its own 30-second test budget; leave time for fixture cleanup.
-    cwd: root, encoding: "utf8", windowsHide: true, timeout: 25_000,
+    cwd: root, encoding: "utf8", windowsHide: true, timeout: rotationTimeout,
     env: { ...process.env, ...f.env, TEST_ROLLBACK: rollback ? "1" : "0" },
   });
   assert.ifError(result.error);
@@ -227,7 +229,7 @@ process.stdout.write(JSON.stringify({result,error,actions,commands,verifications
 });
 }
 
-test("interrupted early rollback refreshes the real client before a fresh rotation preserves unbound generations", { timeout: 30_000 }, t => {
+test("interrupted early rollback refreshes the real client before a fresh rotation preserves unbound generations", { timeout: rotationTimeout + 15_000 }, t => {
   const f = configFixture(t), home = path.dirname(f.config);
   for (const directory of [home, f.state]) writeFileSync(path.join(directory, ".credential-fixture"), "synthetic credential fixture");
   writeFileSync(f.config, 'developer_instructions = "Synthetic recovery fixture"\n');
@@ -256,7 +258,7 @@ process.stdout.write(JSON.stringify({commands,actions,verified,running}));`;
   // The guard runs after the child environment is established and before any
   // path-dependent production imports or protected fixture mutations.
   const result = spawnSync(process.execPath, ["--import", pathToFileURL(path.join(root, "test/fixtures/credential-state-guard.mjs")).href, "--input-type=module", "-e", code], {
-    cwd: root, encoding: "utf8", windowsHide: true, timeout: 25_000,
+    cwd: root, encoding: "utf8", windowsHide: true, timeout: rotationTimeout,
     env: { ...process.env, ...f.env, CODEX_ROUTER_STATE_DIR: f.state,
       TEST_CREDENTIAL_STATE_ROOT: f.state, TEST_CREDENTIAL_HOME_ROOT: home },
   });

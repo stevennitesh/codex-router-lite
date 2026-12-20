@@ -107,7 +107,7 @@ test("pinned GLM gateway preserves schemas and cancels pending/acquired private-
     if (upstream?.listening) await new Promise(resolve => upstream.close(resolve));
     assert.equal(path.dirname(scratch), path.resolve(os.tmpdir()));
     assert.ok(path.basename(scratch).startsWith("router-gateway-integration-"));
-    rmSync(scratch, { recursive: true, force: true });
+    rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     for (const child of children) {
       assert.equal(child.privateCredentialObserved(), false, "service diagnostics disclosed a private credential");
     }

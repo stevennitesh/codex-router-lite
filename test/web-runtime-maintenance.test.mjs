@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { stripVTControlCharacters } from "node:util";
 import path from "node:path";
 import test from "node:test";
 import { createHash } from "node:crypto";
@@ -167,7 +168,7 @@ try {
   assert.match(result.stdout, /synthetic-refresh-complete/u);
   const missingManifest = `Installed Router manifest is missing at ${path.join(codexHome, "codex-router", "install-manifest.json")}.`;
   // PowerShell 7 prefixes wrapped diagnostic lines with a margin.
-  const diagnostic = result.stderr.replace(/^\s*\|\s*/gmu, "");
+  const diagnostic = stripVTControlCharacters(result.stderr).replace(/^\s*\|\s*/gmu, "");
   assert.ok(diagnostic.replace(/\s/gu, "").includes(missingManifest.replace(/\s/gu, "")), result.stderr);
   assert.match(result.stderr, /Guarded Router deployment failed with status 1/u);
   // The real handoff may create only its scratch receipt; no deployment state

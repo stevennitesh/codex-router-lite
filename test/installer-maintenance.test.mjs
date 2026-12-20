@@ -1,6 +1,7 @@
 import { pwsh } from "../src/powershell.mjs";
 const powershell = pwsh();
 import assert from "node:assert/strict";
+import { stripVTControlCharacters } from "node:util";
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -10,6 +11,11 @@ import test, { after } from "node:test";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const windows = process.platform === "win32";
+
+// Recently exited Windows processes can briefly retain directory handles.
+function removeFixture(directory) {
+  rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
 
 // Add-Type in PowerShell 7 cannot produce standalone .NET Framework executables.
 function compileFixture(source, executable) {
@@ -142,7 +148,7 @@ for (const tool of ["uv", "pip"]) {
       assert.equal(second.status, 0, second.stderr);
       assert.ok(!f.calls().slice(priorCalls).some((line) => line.includes("--require-hashes")));
       assert.ok(!f.calls().some((line) => /\b(config-manager|service|secret|catalog|litellm-config|install-manifest)\.mjs/u.test(line)));
-    } finally { rmSync(f.directory, { recursive: true, force: true }); }
+    } finally { removeFixture(f.directory); }
   });
 }
 
@@ -152,7 +158,7 @@ test("dependency-only preparation repairs a present but broken Python runtime", 
     const result = f.run(["-DependenciesOnly"]);
     assert.equal(result.status, 0, result.stderr);
     assert.ok(f.calls().some((line) => line.startsWith("uv\tvenv\t") && line.includes("\t--clear\t")));
-  } finally { rmSync(f.directory, { recursive: true, force: true }); }
+  } finally { removeFixture(f.directory); }
 });
 
 test("PrepareOnly retains catalog generation and full install delegates readiness to service installation", { skip: !windows }, () => {
@@ -179,7 +185,7 @@ test("PrepareOnly retains catalog generation and full install delegates readines
         assert.equal(readFileSync(path.join(f.source, ".venv/previous.txt"), "utf8"), "retained environment");
       }
       assert.ok(!calls.some((line) => line.includes("wait-health.mjs")), "service install owns liveness readiness");
-    } finally { rmSync(f.directory, { recursive: true, force: true }); }
+    } finally { removeFixture(f.directory); }
   }
 });
 
@@ -225,7 +231,7 @@ test("Python activation and recovery retain environments when stop refuses", { s
         assert.match(result.stderr, /Install failed.*dependency rollback failed/u);
         assert.ok(result.errorMessage.includes(state.previous), "refusal names the retained recovery path");
       }
-    } finally { rmSync(f.directory, { recursive: true, force: true }); }
+    } finally { removeFixture(f.directory); }
   }
 });
 
@@ -237,13 +243,13 @@ test("a failed previous-service install retains the failed candidate for recover
     serviceFailures(f, { failRecoveryInstall: true });
     const result = f.run(["-ForceDeps"]);
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr.replace(/\r?\n[ \t]*\|[ \t]*/gu, " "), /previous Router service could not be restored/u);
+    assert.match(stripVTControlCharacters(result.stderr).replace(/\r?\n[ \t]*\|[ \t]*/gu, " "), /previous Router service could not be restored/u);
     assert.match(result.errorMessage, /previous Router service could not be restored/u);
     assert.equal(readFileSync(path.join(f.source, ".venv/previous.txt"), "utf8"), "previous environment");
     const failed = /\.venv-failed-[0-9a-f]{32}/u.exec(result.errorMessage)?.[0];
     assert.ok(failed, result.errorMessage);
     assert.equal(existsSync(path.join(f.source, failed, "Scripts/python.exe")), true);
-  } finally { rmSync(f.directory, { recursive: true, force: true }); }
+  } finally { removeFixture(f.directory); }
 });
 
 test("Python restore failure after verified stop retains both recovery inputs", { skip: !windows }, () => {
@@ -268,7 +274,7 @@ catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }`);
     const failed = /\.venv-failed-[0-9a-f]{32}/u.exec(result.stderr)?.[0];
     assert.ok(failed, result.stderr);
     assert.equal(existsSync(path.join(f.source, failed, "Scripts/python.exe")), true);
-  } finally { rmSync(f.directory, { recursive: true, force: true }); }
+  } finally { removeFixture(f.directory); }
 });
 
 test("bootstrap and direct installation preserve explicit replacement as one native argument", { skip: !windows }, () => {
@@ -293,7 +299,7 @@ test("bootstrap and direct installation preserve explicit replacement as one nat
       assert.equal(mutations.length, 4, result.stderr);
       for (const line of mutations) assert.deepEqual(line.split("\t").slice(3), ["--force-service-replacement"]);
       assert.equal(readFileSync(path.join(f.source, ".venv/previous.txt"), "utf8"), "previous environment");
-    } finally { rmSync(f.directory, { recursive: true, force: true }); }
+    } finally { removeFixture(f.directory); }
   }
 });
 
@@ -324,7 +330,7 @@ test("the updater reinstall reaches the installer with explicit replacement inta
     const installed = f.calls().filter((line) => line.includes("service.mjs\tinstall"));
     assert.equal(installed.length, 1);
     assert.deepEqual(installed[0].split("\t").slice(3), ["--force-service-replacement"]);
-  } finally { rmSync(f.directory, { recursive: true, force: true }); }
+  } finally { removeFixture(f.directory); }
 });
 
 test("failed first installation preserves explicit force through service cleanup", { skip: !windows }, () => {
@@ -336,7 +342,7 @@ test("failed first installation preserves explicit force through service cleanup
     const commands = f.calls().filter((line) => /service\.mjs\t(?:install|uninstall)(?:\t|$)/u.test(line));
     assert.equal(commands.length, 2);
     for (const line of commands) assert.deepEqual(line.split("\t").slice(3), ["--force-service-replacement"]);
-  } finally { rmSync(f.directory, { recursive: true, force: true }); }
+  } finally { removeFixture(f.directory); }
 });
 
 test("rollback preparation reaches both current and retained installer contracts without editing prior code", { skip: !windows }, () => {
@@ -630,7 +636,7 @@ if(command==='stop'||command==='install'){
     };
     f.runFault = fault => { f.environment.ROUTER_FIXTURE_FAULT = fault; return f.run(["-ForceDeps"]); };
     return f;
-  } catch (error) { rmSync(f.directory, { recursive: true, force: true }); throw error; }
+  } catch (error) { removeFixture(f.directory); throw error; }
 }
 
 test("real offline Node preparation refuses npm, input, import and relocation faults before drain", { skip: !windows }, () => {
@@ -642,7 +648,7 @@ test("real offline Node preparation refuses npm, input, import and relocation fa
       f.assertPrevious();
       assert.deepEqual(f.counts(), { stop: 0, install: 0 });
       assert.ok(!f.calls().some(call => call.includes("service-drain.mjs")), result.stderr);
-    } finally { rmSync(f.directory, { recursive: true, force: true }); }
+    } finally { removeFixture(f.directory); }
   }
 });
 test("real offline Node candidate preserves active dependencies on refused drain and active PrepareOnly", { skip: !windows }, () => {
@@ -656,7 +662,7 @@ test("real offline Node candidate preserves active dependencies on refused drain
       assert.deepEqual(f.counts(), { stop: 0, install: 0 });
       assert.ok(!f.calls().some(call => /(?:secret|catalog|litellm-config|install-manifest)\.mjs/u.test(call)), result.stderr);
       if (scenario === "prepare") assert.ok(!f.calls().some(call => call.startsWith("npm\t")));
-    } finally { rmSync(f.directory, { recursive: true, force: true }); }
+    } finally { removeFixture(f.directory); }
   }
 });
 test("real offline Node and Python promote together, preserve npm scripts and retire after acceptance", { skip: !windows }, () => {
@@ -678,7 +684,7 @@ test("real offline Node and Python promote together, preserve npm scripts and re
     const imported = execFileSync(process.execPath, ["--input-type=module", "-e", "import{createRequire}from'node:module';console.log(createRequire(process.cwd()+'/package.json')('fixture-dependency').ready)"], { cwd: f.source, env: f.environment, encoding: "utf8" });
     assert.equal(imported.trim(), "true");
     assert.ok(!readdirSync(f.source).some(name => /^\.(?:node-deps|venv)-(?:candidate|previous|failed)-/u.test(name)));
-  } finally { rmSync(f.directory, { recursive: true, force: true }); }
+  } finally { removeFixture(f.directory); }
 });
 test("real offline Node activation rolls back failed active imports and stamp writes", { skip: !windows }, () => {
   for (const fault of ["activated-import", "record-node-deps"]) {
@@ -695,7 +701,7 @@ test("real offline Node activation rolls back failed active imports and stamp wr
       assert.equal(f.counts().install, 1);
       assert.equal(f.counts().restoredBeforeImport, true);
       assert.equal(f.calls().filter(call => call.startsWith("npm\t")).length, 1, "recovery uses retained tree without npm");
-    } finally { rmSync(f.directory, { recursive: true, force: true }); }
+    } finally { removeFixture(f.directory); }
   }
 });
 
@@ -714,7 +720,7 @@ test("real offline dependency rollback restores trees and stamps before old serv
       if (fault === "record-python-deps") assert.match(result.stderr, /EISDIR/u);
       assert.equal(f.calls().filter(call => call.startsWith("npm\t")).length, 1, "recovery uses retained tree without npm");
       if (fault === "stopped") assert.equal(readFileSync(path.join(f.directory, "service-live.json"), "utf8"), "false");
-    } finally { rmSync(f.directory, { recursive: true, force: true }); }
+    } finally { removeFixture(f.directory); }
   }
 });
 test("real offline candidate retains both trees for refused recovery stop, unknown process or listener", { skip: !windows }, () => {
@@ -732,7 +738,7 @@ test("real offline candidate retains both trees for refused recovery stop, unkno
       assert.equal(readFileSync(path.join(f.source, counts.previousPython, "previous.txt"), "utf8"), "previous Python tree");
       assert.ok(result.errorMessage.includes(counts.previousNode), result.errorMessage);
       assert.ok(result.errorMessage.includes(counts.previousPython), result.errorMessage);
-    } finally { rmSync(f.directory, { recursive: true, force: true }); }
+    } finally { removeFixture(f.directory); }
   }
 });
 
@@ -762,7 +768,7 @@ try { & ${quote(path.join(f.source, "install.ps1"))} -CheckoutInstall -InstallDi
       f.assertPrevious();
       assert.equal(f.counts().stop, 1); assert.equal(f.counts().install, 1);
       assert.ok(!readdirSync(f.source).some(name => /^\.(?:node-deps|venv)-(?:candidate|previous|failed)-/u.test(name)), result.stderr);
-    } finally { rmSync(f.directory, { recursive: true, force: true }); }
+    } finally { removeFixture(f.directory); }
   }
 });
 
@@ -796,7 +802,7 @@ try { & ${quote(path.join(f.source, "install.ps1"))} -CheckoutInstall -InstallDi
       assert.ok(reportedPath, errorMessage);
       assert.equal(realpathSync.native(reportedPath), realpathSync.native(path.join(f.source, tree)), errorMessage);
     }
-  } finally { rmSync(f.directory, { recursive: true, force: true }); }
+  } finally { removeFixture(f.directory); }
 });
 
 test("uncertain installer observations and active DependenciesOnly refuse before replacing bytes", { skip: !windows }, () => {
@@ -822,6 +828,6 @@ test("uncertain installer observations and active DependenciesOnly refuse before
       assert.equal(readFileSync(path.join(f.source, ".venv/previous.txt"), "utf8"), "previous Python tree");
       assert.deepEqual(readFileSync(path.join(f.source, "node_modules/.codex-router-install.json")), stamp);
       assert.ok(!f.calls().some(call => /(?:provider-selection|secret|catalog|litellm-config|install-manifest|service-drain)\.mjs/u.test(call)), result.stderr);
-    } finally { rmSync(f.directory, { recursive: true, force: true }); }
+    } finally { removeFixture(f.directory); }
   }
 });
