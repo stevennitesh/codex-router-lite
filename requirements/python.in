@@ -4,4 +4,4 @@
 # the command in docs/agents/openrouter-glm.md after changing them.
 litellm[proxy]==1.103.10
 fastapi==0.162.0
-filelock==4.2.4
+filelock==4.7.0

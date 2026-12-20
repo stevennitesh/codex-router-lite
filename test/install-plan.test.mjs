@@ -17,7 +17,7 @@ function fixture() {
   mkdirSync(path.join(root, ".venv/Scripts"));
   writeFileSync(path.join(root, ".venv/Scripts/python.exe"), "fixture");
   writeFileSync(path.join(root, ".venv/pyvenv.cfg"), `home = ${root}\nversion = 3.12.12\n`);
-  const setPins = (version, filelockVersion = "4.2.4") => {
+  const setPins = (version, filelockVersion = "4.7.0") => {
     writeFileSync(path.join(requirements, "python.in"), `litellm[proxy]==${version}\nfastapi==0.141.1\nfilelock==${filelockVersion}\n`);
     writeFileSync(path.join(requirements, "python.txt"), `# uv pip compile --python-platform windows --generate-hashes --python-version 3.11\nlitellm==${version} --hash=sha256:${"a".repeat(64)}\nfastapi==0.141.1 --hash=sha256:${"b".repeat(64)}\nfilelock==${filelockVersion} --hash=sha256:${"c".repeat(64)}\n`);
     mkdirSync(path.join(packages, `litellm-${version}.dist-info`), { recursive: true });
@@ -32,12 +32,12 @@ test("Python direct pins own the lock and installed stamp, including changes to 
   const f = fixture();
   const options = { root: f.root, platform: "win32", runtimeProblem: () => undefined };
   try {
-    assert.deepEqual(pythonRequirements(f.root), ["litellm[proxy]==1.104.0", "fastapi==0.141.1", "filelock==4.2.4"]);
+    assert.deepEqual(pythonRequirements(f.root), ["litellm[proxy]==1.104.0", "fastapi==0.141.1", "filelock==4.7.0"]);
     assert.deepEqual(pythonLockDrift(f.root), []);
     // Retained installations stamped the normalized direct pins. Moving their
     // source into python.in must reuse that same dependency identity.
     const priorFingerprint = createHash("sha256").update([
-      "python:3.12", "litellm[proxy]==1.104.0", "fastapi==0.141.1", "filelock==4.2.4",
+      "python:3.12", "litellm[proxy]==1.104.0", "fastapi==0.141.1", "filelock==4.7.0",
       readFileSync(path.join(f.requirements, "python.txt"), "utf8"),
     ].join("\0")).digest("hex");
     writeFileSync(path.join(f.root, ".venv/.codex-router-install.json"), JSON.stringify({ version: 1, step: "python-deps", fingerprint: priorFingerprint }));
@@ -112,11 +112,11 @@ test("regenerating an exact lock cannot bypass the gateway security floor or req
     assert.throws(() => pythonLockDrift(f.root), /at or above 1\.96\.2/u);
     f.setPins("1.96.2");
     assert.deepEqual(pythonLockDrift(f.root), []);
-    for (const version of ["3.32.7", "4.2.0", "4.2.1rc1"]) {
+    for (const version of ["3.32.7", "4.2.4", "4.2.12", "4.3.0rc1"]) {
       f.setPins("1.103.8", version);
-      assert.throws(() => pythonLockDrift(f.root), /filelock must use a stable version at or above 4\.2\.1/u);
+      assert.throws(() => pythonLockDrift(f.root), /filelock must use a stable version at or above 4\.3\.0/u);
     }
-    f.setPins("1.103.8", "4.2.1");
+    f.setPins("1.103.8", "4.3.0");
     assert.deepEqual(pythonLockDrift(f.root), []);
     writeFileSync(path.join(f.requirements, "python.in"), "litellm[proxy]==1.104.0\n");
     assert.throws(() => pythonRequirements(f.root), /fastapi, filelock and litellm/u);

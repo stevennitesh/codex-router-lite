@@ -108,7 +108,7 @@ uv pip compile --python-platform windows --generate-hashes --python-version 3.11
 
 The maintained LiteLLM 1.103.10 backport admits patched filelock without metadata
 overrides; the 1.104–1.106 release lines constrain filelock below 4. Router pins
-filelock directly and rejects versions below its 4.2.1 security floor. Startup
+filelock directly and rejects versions below its 4.3.0 security floor. Startup
 validates the internal capability against the same generated-key contract as
 setup before launching children, preserving the known-default-key refusal that
 the newer gateway supplied. The qualified surface uses fixed HTTP Responses,

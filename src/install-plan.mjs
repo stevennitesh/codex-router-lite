@@ -23,8 +23,8 @@ export const SOURCE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.u
 // The independent LiteLLM security floor fixed CVE-2026-84377. Regenerating
 // the lock must not make an older vulnerable gateway eligible for installation.
 const LITELLM_SECURITY_FLOOR = [1, 96, 2];
-// filelock 4.2.1 fixes the lock-file vulnerabilities affecting the retired 3.x line.
-const FILELOCK_SECURITY_FLOOR = [4, 2, 1];
+// Reject the affected 4.2.x line even if the input and compiled lock agree.
+const FILELOCK_SECURITY_FLOOR = [4, 3, 0];
 
 // Pinning only direct requirements left their whole transitive tree floating:
 // every install re-resolved `litellm[proxy]` against PyPI and executed whatever
