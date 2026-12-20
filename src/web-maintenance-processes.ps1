@@ -65,7 +65,9 @@ try {
     $failurePhase = 'census'
     $failureReason = 'invalid-scope'
     $scope = $request.scope
-    if (-not $scope -or $scope.ownPid -isnot [int] -or $scope.ownPid -lt 1 -or
+    # ConvertFrom-Json in PowerShell 7 returns Int64 for integral numbers.
+    if (-not $scope -or ($scope.ownPid -isnot [int] -and $scope.ownPid -isnot [long]) -or
+        $scope.ownPid -lt 1 -or $scope.ownPid -gt [int]::MaxValue -or
         $scope.roots -isnot [array] -or $scope.roots.Count -lt 1) { throw 'Invalid census scope.' }
     $roots = @($scope.roots | ForEach-Object {
       if ($_ -isnot [string] -or [string]::IsNullOrWhiteSpace($_) -or $_.Contains([char]0) -or

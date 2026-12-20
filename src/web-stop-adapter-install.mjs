@@ -1,3 +1,4 @@
+import { pwsh } from "./powershell.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, unlinkSync } from "node:fs";
@@ -68,7 +69,7 @@ function bytes(file, expected) {
 function invokeHelper(request) {
   if (process.platform !== "win32") throw new Error("Persistent Web Stop adapter installation requires Windows.");
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toLowerCase() !== "psmodulepath"));
-  return JSON.parse(execFileSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", path.join(sourceRoot, "web-stop-adapter-env.ps1")], {
+  return JSON.parse(execFileSync(pwsh(), ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", path.join(sourceRoot, "web-stop-adapter-env.ps1")], {
     env, input: JSON.stringify(request), encoding: "utf8", timeout: 20_000, maxBuffer: 128 * 1024,
     windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
   }));

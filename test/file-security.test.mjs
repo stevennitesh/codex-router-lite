@@ -1,3 +1,4 @@
+import { pwsh } from "../src/powershell.mjs";
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
@@ -20,7 +21,7 @@ function fixture(t) {
 const exec = childProcess.execFileSync;
 const spawn = childProcess.spawn;
 function powershell(script, extra) {
-  return exec("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
+  return exec(pwsh(), ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
     encoding: "utf8", windowsHide: true, timeout: 15_000,
     env: { SystemRoot: process.env.SystemRoot, PATH: process.env.PATH, TEMP: process.env.TEMP, ...extra },
   }).trim();
@@ -28,13 +29,13 @@ function powershell(script, extra) {
 
 test("sync, async and rotating private files stay empty until Windows ACL hardening", windows, async t => {
   const root = fixture(t);
-  powershell("$ErrorActionPreference='Stop'; $acl=[Security.AccessControl.DirectorySecurity]::new(); $acl.SetAccessRuleProtection($true,$false); $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User; $inherit=[Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'; $none=[Security.AccessControl.PropagationFlags]::None; $allow=[Security.AccessControl.AccessControlType]::Allow; $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,[Security.AccessControl.FileSystemRights]::FullControl,$inherit,$none,$allow)); $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new('S-1-1-0'),[Security.AccessControl.FileSystemRights]::ReadAndExecute,$inherit,$none,$allow)); [IO.Directory]::SetAccessControl($env:FIXTURE_DIRECTORY,$acl)", { FIXTURE_DIRECTORY: root });
+  powershell("$ErrorActionPreference='Stop'; $acl=[Security.AccessControl.DirectorySecurity]::new(); $acl.SetAccessRuleProtection($true,$false); $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User; $inherit=[Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'; $none=[Security.AccessControl.PropagationFlags]::None; $allow=[Security.AccessControl.AccessControlType]::Allow; $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,[Security.AccessControl.FileSystemRights]::FullControl,$inherit,$none,$allow)); $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new('S-1-1-0'),[Security.AccessControl.FileSystemRights]::ReadAndExecute,$inherit,$none,$allow)); [IO.FileSystemAclExtensions]::SetAccessControl([IO.DirectoryInfo]::new($env:FIXTURE_DIRECTORY),$acl)", { FIXTURE_DIRECTORY: root });
   const staging = [];
   function beforeHardening(options) {
     for (const target of JSON.parse(options.env.CODEX_ROUTER_PRIVATE_FILES || "[]")) {
       if (!target.includes(".tmp.") && !target.includes(".rotate-new.")) continue;
       assert.equal(readFileSync(target, "utf8"), "", "no bytes are present under inherited permissions");
-      const readable = powershell("$acl=[IO.File]::GetAccessControl($env:FIXTURE_FILE); $rules=$acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]); [Console]::Out.Write((@($rules | Where-Object {$_.IdentityReference.Value -eq 'S-1-1-0' -and $_.AccessControlType -eq 'Allow' -and ($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::ReadData)}).Count -gt 0).ToString())", { FIXTURE_FILE: target });
+      const readable = powershell("$acl=[IO.FileSystemAclExtensions]::GetAccessControl([IO.FileInfo]::new($env:FIXTURE_FILE)); $rules=$acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]); [Console]::Out.Write((@($rules | Where-Object {$_.IdentityReference.Value -eq 'S-1-1-0' -and $_.AccessControlType -eq 'Allow' -and ($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::ReadData)}).Count -gt 0).ToString())", { FIXTURE_FILE: target });
       assert.equal(readable, "True", "the fixture genuinely permits foreign reads before hardening");
       staging.push(target);
     }

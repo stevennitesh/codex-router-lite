@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -133,13 +133,19 @@ test("snapshots retain valid generation facts and distinguish absent from failed
   assert.equal(calls, 1);
 });
 
-test("snapshot generation recheck and WMI fallback execute in Windows PowerShell", { skip: process.platform !== "win32" }, () => {
+test("snapshot generation recheck and WMI fallback execute in PowerShell 7", { skip: process.platform !== "win32" }, () => {
   for (const changed of [false, true]) {
     const prefix = `
       $script:observations=0;
       function Get-Process {param($Id) $script:observations++; [pscustomobject]@{Path='C:\\fixture\\node.exe';StartTime=([DateTime]::new(2026,1,1)).AddSeconds(${changed ? "$script:observations" : "0"})}};
       function Get-CimInstance {throw 'Synthetic CIM failure'};
-      function Get-WmiObject {[pscustomobject]@{CommandLine='node fixture'}};
+      function New-Object {
+        param($TypeName,$ArgumentList)
+        if ($TypeName -ne 'System.Management.ManagementObjectSearcher' -or $ArgumentList -notlike '*WHERE ProcessId = 42') { throw 'Unexpected WMI query' }
+        $query=[pscustomobject]@{}
+        $query | Add-Member ScriptMethod Get { [pscustomobject]@{CommandLine='node fixture'} }
+        $query
+      };
     `;
     const result = processSnapshotProbe(42, { spawn: (exe, args, options) => {
       const copy = [...args]; copy[copy.length - 1] = prefix + copy[copy.length - 1];
@@ -151,6 +157,19 @@ test("snapshot generation recheck and WMI fallback execute in Windows PowerShell
     assert.equal(result.state, changed ? "unknown" : "alive");
     if (!changed) assert.equal(result.commandLine, "node fixture");
   }
+});
+
+test("PowerShell 7 reads the live Node command line through WMI when CIM fails", { skip: process.platform !== "win32" }, () => {
+  const spawn = (executable, args, options) => {
+    const copy = [...args];
+    copy[copy.length - 1] = "function Get-CimInstance { throw 'CIM unavailable' }; " + copy.at(-1);
+    return spawnSync(executable, copy, options);
+  };
+  const current = processSnapshotProbe(process.pid);
+  assert.equal(current.state, "alive");
+  assert.ok(current.commandLine);
+  assert.equal(processCommandLine(process.pid, { spawn }), current.commandLine);
+  assert.deepEqual(processSnapshotProbe(process.pid, { spawn }), current);
 });
 
 test("actual Windows UTF-8 snapshot reaches service ownership once per observation", { skip: process.platform !== "win32" }, () => {

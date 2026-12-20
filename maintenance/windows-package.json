@@ -86,6 +86,7 @@
     "src/openrouter-hosted-search.mjs",
     "src/openrouter-request.mjs",
     "src/paths.mjs",
+    "src/powershell.mjs",
     "src/process-identity.mjs",
     "src/provider-credentials.mjs",
     "src/provider-key.mjs",

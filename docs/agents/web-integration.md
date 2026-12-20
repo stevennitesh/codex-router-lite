@@ -1129,7 +1129,8 @@ const discovery = discoverWebRuntimeAnchors({ sourceRoot: process.cwd() });
 const { anchors } = discovery;
 const fields = ["node", "officialCli", "officialNodeRepl"];
 const paths = fields.map(field => anchors[field]);
-const inspection = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive",
+const { pwsh } = await import("./src/powershell.mjs");
+const inspection = spawnSync(pwsh, ["-NoLogo", "-NoProfile", "-NonInteractive",
   "-File", path.resolve("src/web-stop-adapter-env.ps1")], {
   input: JSON.stringify({ action: "signatures", paths }), encoding: "utf8",
   timeout: 20000, maxBuffer: 128 * 1024, windowsHide: true,

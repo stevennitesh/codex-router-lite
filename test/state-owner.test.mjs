@@ -1,3 +1,4 @@
+import { pwsh } from "../src/powershell.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -75,8 +76,8 @@ test("a real unreadable manifest cannot authorize a guarded write", { skip: proc
   const manifest = path.join(root, "install-manifest.json"), target = path.join(root, "litellm.yaml");
   writeFileSync(manifest, '{"version":1,"current":{}}');
   writeFileSync(target, "unchanged synthetic config");
-  const script = "$ErrorActionPreference='Stop'; $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User; $acl=[IO.File]::GetAccessControl($env:FIXTURE_FILE); $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,[Security.AccessControl.FileSystemRights]::ReadData,[Security.AccessControl.AccessControlType]::Deny)); [IO.File]::SetAccessControl($env:FIXTURE_FILE,$acl)";
-  execFileSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
+  const script = "$ErrorActionPreference='Stop'; $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User; $acl=[IO.FileSystemAclExtensions]::GetAccessControl([IO.FileInfo]::new($env:FIXTURE_FILE)); $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,[Security.AccessControl.FileSystemRights]::ReadData,[Security.AccessControl.AccessControlType]::Deny)); [IO.FileSystemAclExtensions]::SetAccessControl([IO.FileInfo]::new($env:FIXTURE_FILE),$acl)";
+  execFileSync(pwsh(), ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
     windowsHide: true, timeout: 15_000, env: { ...process.env, FIXTURE_FILE: manifest },
   });
   const result = spawnSync(process.execPath, ["--input-type=module", "-e", `

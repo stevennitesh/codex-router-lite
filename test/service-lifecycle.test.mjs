@@ -1,3 +1,4 @@
+import { pwsh } from "../src/powershell.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -63,13 +64,13 @@ export function execFileSync(executable,args,callOptions={}){const name=path.bas
    exists=false;if(scenario==='delete-race')throw new Error('concurrent deletion');
   }return '';
  }
- if(name==='powershell.exe'||name==='pwsh.exe'){
+ if(name==='pwsh.exe'){
   const script=args.at(-1);
   if(script.includes('$snapshot =')){
    if(scenario.startsWith('task-error-')&&!registered){
     const hresult={'task-error-account':-2147216625,'task-error-missing':-2147024894,'task-error-denied':-2147024891}[scenario];
     const prefix="function New-Object { param($ComObject) if ($ComObject -ne 'Schedule.Service') { throw 'unexpected COM construction' }; $scheduler=[pscustomobject]@{}; $scheduler | Add-Member -MemberType ScriptMethod -Name Connect -Value {}; $scheduler | Add-Member -MemberType ScriptMethod -Name GetFolder -Value { param($name) $folder=[pscustomobject]@{}; $folder | Add-Member -MemberType ScriptMethod -Name GetTask -Value { param($taskName) throw [Runtime.InteropServices.COMException]::new('synthetic task observation', "+hresult+") }; return $folder }; return $scheduler }; ";
-    const observed=actualSpawnSync('powershell.exe',[...args.slice(0,-1),prefix+script],{windowsHide:true,encoding:'utf8',timeout:15000});
+    const observed=actualSpawnSync(executable,[...args.slice(0,-1),prefix+script],{windowsHide:true,encoding:'utf8',timeout:15000});
     if(observed.error||observed.status!==0)throw observed.error??new Error('synthetic task query failed');
     return observed.stdout;
    }
@@ -110,7 +111,7 @@ export function execFileSync(executable,args,callOptions={}){const name=path.bas
     };
     if(options.contractFault)observedXml=observedXml.replace(...replacements[options.contractFault]);
     const prefix="function New-Object { param($ComObject) if ($ComObject -ne 'Schedule.Service') { throw 'unexpected COM construction' }; $scheduler=[pscustomobject]@{}; $scheduler | Add-Member -MemberType ScriptMethod -Name Connect -Value {}; $scheduler | Add-Member -MemberType ScriptMethod -Name GetFolder -Value { param($name) $folder=[pscustomobject]@{}; $folder | Add-Member -MemberType ScriptMethod -Name GetTask -Value { param($taskName) $registered=[pscustomobject]@{}; $registered | Add-Member -MemberType ScriptMethod -Name GetSecurityDescriptor -Value { param($flags) 'fixture SDDL' }; return $registered }; return $folder }; return $scheduler }; function Get-ScheduledTask { param($TaskName) [pscustomobject]@{Actions=@([pscustomobject]@{Execute=$env:CODEX_ROUTER_TASK_EXECUTE;Arguments=$env:CODEX_ROUTER_TASK_ARGUMENT});Principal=[pscustomobject]@{UserId=[Security.Principal.WindowsIdentity]::GetCurrent().Name};State='Ready'} }; function Export-ScheduledTask { param($TaskName) "+(options.normalizedXml?"$definition=[xml]$env:FIXTURE_TASK_XML; $definition.Task.Principals.Principal.UserId=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value; $definition.OuterXml":"$env:FIXTURE_TASK_XML")+" }; ";
-    const observed=actualSpawnSync('powershell.exe',[...args.slice(0,-1),prefix+script],{...callOptions,env:{...callOptions.env,FIXTURE_TASK_XML:observedXml},windowsHide:true,encoding:'utf8',timeout:15000});
+    const observed=actualSpawnSync(executable,[...args.slice(0,-1),prefix+script],{...callOptions,env:{...callOptions.env,FIXTURE_TASK_XML:observedXml},windowsHide:true,encoding:'utf8',timeout:15000});
     if(observed.error||observed.status!==0)throw observed.error??new Error('synthetic XML task query failed: '+observed.stderr);
     note('contract-observation',[],{accepted:JSON.parse(observed.stdout).installedContract});
     return observed.stdout;
@@ -158,7 +159,7 @@ export function execFile(executable,args,_options,callback){note(path.basename(e
   writeFileSync(filesystem, `import * as fs from 'node:fs';export * from 'node:fs';export function unlinkSync(p){if(${JSON.stringify(scenario)}==='unlink-error'&&String(p).endsWith('start-codex-router-hidden.vbs'))throw new Error('fixture unlink refused');if(${Boolean(options.cleanupFails)}&&pathName(p).startsWith('task-registration-'))throw new Error('fixture XML cleanup refused');return fs.unlinkSync(p);}function pathName(p){return String(p).split(/[\\\\/]/u).at(-1);}`);
   const loader = path.join(directory, "loader.mjs");
   writeFileSync(loader, `export async function resolve(s,c,n){
-if(s==='node:child_process'&&c.parentURL!==${JSON.stringify(pathToFileURL(realChild).href)})return{url:${JSON.stringify(pathToFileURL(helpers).href)},shortCircuit:true};
+if(s==='node:child_process'&&!c.parentURL?.endsWith('/src/powershell.mjs')&&c.parentURL!==${JSON.stringify(pathToFileURL(realChild).href)})return{url:${JSON.stringify(pathToFileURL(helpers).href)},shortCircuit:true};
 if(s==='node:fs'&&c.parentURL===${JSON.stringify(fileUrl('src/service-windows.mjs'))})return{url:${JSON.stringify(pathToFileURL(filesystem).href)},shortCircuit:true};
 const r=await n(s,c);if(r.url===${JSON.stringify(fileUrl('src/file-security.mjs'))})return{url:${JSON.stringify(pathToFileURL(security).href)},shortCircuit:true};return r;}`);
   const env = { ...fixtureEnv(directory), CODEX_ROUTER_SOURCE_ROOT: source,
@@ -396,7 +397,7 @@ test("Windows status reuses its owned task state and still corroborates the live
       assert.deepEqual(JSON.parse(result.stdout), { installed: true, loaded, state }, scenario);
       const calls = f.calls();
       assert.equal(calls.length, 2, "one owned snapshot and one independent task/launcher query");
-      assert.equal(calls.every(call => call.name === "powershell.exe"), true);
+      assert.equal(calls.every(call => call.name === "pwsh.exe"), true);
     } finally { f.dispose(); }
   }
 });
@@ -435,7 +436,7 @@ function Get-ScheduledTask { param($TaskName)
 function Export-ScheduledTask { param($TaskName) 'fixture XML' }
 `;
     for (const [execute, argument, owned] of [["wscript.exe", "canonical action", true], ["wscript.exe", "previous action", true], ["cmd.exe", "legacy action", true], ["wscript.exe", "foreign action", false]]) for (const state of ["Running", "Unknown"]) {
-      const result = spawnSync("powershell.exe", [...call.args.slice(0, -1), prefix + call.args.at(-1)], {
+      const result = spawnSync(pwsh(), [...call.args.slice(0, -1), prefix + call.args.at(-1)], {
         windowsHide: true, encoding: "utf8", timeout: 15_000,
         env: { ...f.env, CODEX_ROUTER_TASK_EXECUTE: "wscript.exe", CODEX_ROUTER_TASK_ARGUMENT: "canonical action",
           CODEX_ROUTER_PREVIOUS_EXECUTE: "wscript.exe", CODEX_ROUTER_PREVIOUS_ARGUMENT: "previous action",

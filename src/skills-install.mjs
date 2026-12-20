@@ -1,3 +1,4 @@
+import { pwsh } from "./powershell.mjs";
 // Install the codex-router skill pack into the Codex app's user-skill
 // directory. The pack teaches custom routed models how to use the app's
 // native tools; it never touches official plugins or any other user skill.
@@ -507,7 +508,7 @@ function restoreOrPreservePath(content, target) {
   // Unsupported platforms retain the safe preservation fallback.
   if (process.platform === "win32" && !lstat(target)) {
     try {
-      execFileSync("powershell.exe", [
+      execFileSync(pwsh(), [
         "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
         "$ErrorActionPreference = 'Stop'; [System.IO.Directory]::Move($env:CODEX_ROUTER_RECOVERY_SOURCE, $env:CODEX_ROUTER_RECOVERY_TARGET)",
       ], {

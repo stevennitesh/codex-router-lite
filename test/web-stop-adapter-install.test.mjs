@@ -1,3 +1,4 @@
+import { pwsh } from "../src/powershell.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -789,7 +790,7 @@ try {
         if (child) child.stdin.end("release\\n"); else parentPort.close();
         return;
       }
-      child = spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", workerData.script], {
+      child = spawn(workerData.pwsh, ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", workerData.script], {
         env: { ...process.env, ADAPTER_HOLD_PATH: message.path }, windowsHide: true,
         stdio: ["pipe", "pipe", "pipe"], timeout: 15_000,
       });
@@ -804,7 +805,7 @@ try {
         signal(-1); parentPort.postMessage({ code, stderr, failure }); parentPort.close();
       });
     });
-  `, { eval: true, workerData: { barrier: barrier.buffer, script: Buffer.from(script, "utf16le").toString("base64") } });
+  `, { eval: true, workerData: { pwsh: pwsh(), barrier: barrier.buffer, script: Buffer.from(script, "utf16le").toString("base64") } });
   let completion, workerError;
   worker.on("message", value => { completion = value; }); worker.on("error", error => { workerError = error; });
   const closed = new Promise(resolve => worker.once("exit", code => resolve(code)));

@@ -1,3 +1,4 @@
+import { pwsh } from "./powershell.mjs";
 import { execFile as execFileCallback } from "node:child_process";
 
 export const WINDOWS_TASK_DUPLICATE_IGNORED = 0x800710e0;
@@ -36,7 +37,7 @@ export async function windowsScheduledTaskState({
   execFile = execFileCallback,
   platform = process.platform,
   timeoutMs = 10_000,
-  powershellExecutable = "powershell.exe",
+  powershellExecutable,
   signal,
   includeEnabled = false,
 } = {}) {
@@ -85,7 +86,7 @@ export async function windowsScheduledTaskState({
   try {
     const output = String(
       await new Promise((resolve, reject) => {
-        const child = execFile(powershellExecutable, command, options, (error, stdout) => {
+        const child = execFile(powershellExecutable ?? pwsh(), command, options, (error, stdout) => {
           if (error) reject(error);
           else resolve(stdout);
         });

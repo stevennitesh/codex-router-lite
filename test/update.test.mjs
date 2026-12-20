@@ -14,6 +14,7 @@ function fixture() {
   const trace = path.join(directory, "trace.jsonl");
   mkdirSync(path.join(source, "src"), { recursive: true }); writeFileSync(trace, "");
   copyFileSync(path.join(root, "src/update.mjs"), path.join(source, "src/update.mjs"));
+  copyFileSync(path.join(root, "src/powershell.mjs"), path.join(source, "src/powershell.mjs"));
   writeFileSync(path.join(source, "src/paths.mjs"), "export const SOURCE_ROOT=process.env.UPDATE_FIXTURE_ROOT;\n");
   writeFileSync(path.join(source, "src/install-manifest.mjs"), "export const readInstallManifest=()=>({current:{commit:process.env.UPDATE_FIXTURE_INSTALLED}});\n");
   writeFileSync(path.join(source, "src/service-drain.mjs"), `import {execFileSync} from 'node:child_process';import {appendFileSync,writeFileSync} from 'node:fs';import path from 'node:path';

@@ -1,3 +1,4 @@
+import { pwsh } from "./powershell.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -90,7 +91,7 @@ export function currentCheckoutInstaller(
     throw new Error(`Unsupported client target: ${target}`);
   }
   return {
-    command: "powershell.exe",
+    command: pwsh(),
     args: [
       "-NoLogo",
       "-NoProfile",

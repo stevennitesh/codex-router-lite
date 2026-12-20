@@ -1,3 +1,5 @@
+import { pwsh } from "../src/powershell.mjs";
+const powershell = pwsh();
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -8,7 +10,13 @@ import test, { after } from "node:test";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const windows = process.platform === "win32";
-const powershell = windows ? path.join(process.env.SystemRoot, "System32/WindowsPowerShell/v1.0/powershell.exe") : "powershell.exe";
+
+// Add-Type in PowerShell 7 cannot produce standalone .NET Framework executables.
+function compileFixture(source, executable) {
+  const compiler = path.join(process.env.SystemRoot, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe");
+  execFileSync(compiler, ["/nologo", "/target:exe", "/out:" + executable, source],
+    { windowsHide: true, encoding: "utf8" });
+}
 const quote = (value) => `'${String(value).replaceAll("'", "''")}'`;
 function fixtureEnvironment(directory, extra = {}) {
   const home = path.join(directory, "home"), state = path.join(home, "codex-router");
@@ -29,8 +37,7 @@ function pythonFixtureTool() {
   const directory = mkdtempSync(path.join(os.tmpdir(), "router-installer-compiler-"));
   const executable = path.join(directory, "python-fixture.exe");
   try {
-    execFileSync(powershell, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
-      `Add-Type -Path ${quote(path.join(root, "test/fixtures/python-environment-tool.cs"))} -OutputAssembly ${quote(executable)} -OutputType ConsoleApplication`], { windowsHide: true, encoding: "utf8" });
+    compileFixture(path.join(root, "test/fixtures/python-environment-tool.cs"), executable);
     compiledTool = { directory, executable };
     return executable;
   } catch (error) {
@@ -230,7 +237,8 @@ test("a failed previous-service install retains the failed candidate for recover
     serviceFailures(f, { failRecoveryInstall: true });
     const result = f.run(["-ForceDeps"]);
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /previous Router service could not be restored/u);
+    assert.match(result.stderr.replace(/\r?\n[ \t]*\|[ \t]*/gu, " "), /previous Router service could not be restored/u);
+    assert.match(result.errorMessage, /previous Router service could not be restored/u);
     assert.equal(readFileSync(path.join(f.source, ".venv/previous.txt"), "utf8"), "previous environment");
     const failed = /\.venv-failed-[0-9a-f]{32}/u.exec(result.errorMessage)?.[0];
     assert.ok(failed, result.errorMessage);
@@ -295,12 +303,15 @@ test("the updater reinstall reaches the installer with explicit replacement inta
     assert.equal(f.run(["-DependenciesOnly"]).status, 0);
     mkdirSync(path.join(f.source, ".git"));
     copyFileSync(path.join(root, "src/update.mjs"), path.join(f.source, "src/update.mjs"));
+    copyFileSync(path.join(root, "src/powershell.mjs"), path.join(f.source, "src/powershell.mjs"));
     writeFileSync(path.join(f.source, "src/paths.mjs"), `export const SOURCE_ROOT=${JSON.stringify(f.source)};`);
     writeFileSync(path.join(f.source, "src/install-manifest.mjs"), "export const readInstallManifest=()=>({current:{commit:null}});");
     writeFileSync(path.join(f.source, "src/service-drain.mjs"), "if(process.argv[2]==='prepare'&&!process.argv.includes('--force-service-replacement'))process.exitCode=7;");
     const fakeGit = path.join(f.directory, "bin/git.exe");
     const code = 'using System; public static class FixtureGit { public static int Main(string[] args) { if(Array.IndexOf(args,"remote")>=0) Console.WriteLine("https://github.com/stevennitesh/codex-router-lite.git"); else if(Array.IndexOf(args,"rev-parse")>=0) Console.WriteLine(new string(\'a\',40)); else if(Array.IndexOf(args,"fetch")<0) return 9; return 0; } }';
-    execFileSync(powershell, ["-NoLogo", "-NoProfile", "-Command", `Add-Type -TypeDefinition ${quote(code)} -OutputAssembly ${quote(fakeGit)} -OutputType ConsoleApplication`], { encoding: "utf8", windowsHide: true });
+    const gitSource = path.join(f.directory, "FixtureGit.cs");
+    writeFileSync(gitSource, code);
+    compileFixture(gitSource, fakeGit);
     const args = [path.join(f.source, "src/update.mjs")];
     const options = { env: { ...f.environment, PATH: f.environment.PATH + path.delimiter + path.dirname(powershell) }, encoding: "utf8", windowsHide: true, timeout: 30_000 };
     const denied = spawnSync(process.execPath, args, options);
@@ -387,6 +398,7 @@ function checkoutUpdateFixture() {
     writeFileSync(path.join(source, "package.json"), '{"name":"codex-router-lite","type":"module"}');
     copyFileSync(path.join(root, "install.ps1"), path.join(directory, "install.ps1"));
     copyFileSync(path.join(root, "src/update.mjs"), path.join(source, "src/update.mjs"));
+    copyFileSync(path.join(root, "src/powershell.mjs"), path.join(source, "src/powershell.mjs"));
     writeFileSync(path.join(source, "src/paths.mjs"), "export const SOURCE_ROOT=process.env.UPDATE_FIXTURE_ROOT;\n");
     writeFileSync(path.join(source, "src/install-manifest.mjs"), "export const readInstallManifest=()=>({current:{commit:process.env.UPDATE_FIXTURE_INSTALLED}});\n");
     writeFileSync(path.join(source, "src/service-drain.mjs"), `import{execFileSync}from'node:child_process';import{appendFileSync,readFileSync,writeFileSync}from'node:fs';import path from'node:path';

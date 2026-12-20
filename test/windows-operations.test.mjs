@@ -1,3 +1,4 @@
+import { pwsh } from "../src/powershell.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -51,7 +52,31 @@ const {
 
 const readScript = (name) => readFileSync(path.join(root, name), "utf8");
 
-test("checkout deployment preserves a real drain CLI failure in Windows PowerShell", { skip: process.platform !== "win32" }, () => {
+test("Windows helpers ignore a working-directory PowerShell and require a system host for elevated tokens", { skip: process.platform !== "win32" }, () => {
+  const decoy = path.join(fixtureHome, "PowerShell", "7");
+  mkdirSync(decoy, { recursive: true });
+  writeFileSync(path.join(decoy, "pwsh.exe"), "fixture");
+  const probe = `
+    import assert from "node:assert/strict";
+    import cp from "node:child_process";
+    import { syncBuiltinESMExports } from "node:module";
+    const source = process.argv[1];
+    assert.equal((await import(source)).pwsh(), process.argv[2]);
+    cp.spawnSync = () => ({ status: 0, stdout: '"S-1-16-12288"' });
+    syncBuiltinESMExports();
+    if (process.argv[2].toLowerCase().includes("\\\\.dotnet\\\\")) {
+      const admin = await import(source + "?admin");
+      assert.throws(() => admin.pwsh(), /system-wide PowerShell 7/);
+    } else {
+      assert.equal((await import(source + "?admin")).pwsh(), process.argv[2]);
+    }
+  `;
+  execFileSync(process.execPath, ["--input-type=module", "-e", probe, new URL("../src/powershell.mjs", import.meta.url).href, pwsh()], {
+    env: { ...process.env, ProgramFiles: ".", ProgramW6432: "." }, cwd: fixtureHome, windowsHide: true,
+  });
+});
+
+test("checkout deployment preserves a real drain CLI failure in PowerShell 7", { skip: process.platform !== "win32" }, () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), "codex-router-drain-error-"));
   const script = path.join(directory, "diagnose.ps1");
   writeFileSync(script, `
@@ -69,7 +94,7 @@ try {
 }
 `);
   try {
-    const result = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], {
+    const result = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], {
       encoding: "utf8", env: {
         ...process.env, DRAIN_TEST_ROOT: root,
         CODEX_ROUTER_STATE_DIR: directory, MODEL_ROUTER_STATE_DIR: directory,
@@ -83,7 +108,7 @@ try {
   }
 });
 
-test("the Windows operational scripts parse in Windows PowerShell", { skip: process.platform !== "win32" }, () => {
+test("the Windows operational scripts parse in PowerShell 7", { skip: process.platform !== "win32" }, () => {
   const targets = [
     "install.ps1",
     "deploy-codex-router.ps1",
@@ -105,7 +130,7 @@ test("the Windows operational scripts parse in Windows PowerShell", { skip: proc
     "if ($errors.Count) { $errors | ForEach-Object { $_.Message }; exit 1 }",
     "}",
   ].join("; ");
-  execFileSync("powershell.exe", ["-NoLogo", "-NoProfile", "-Command", check], {
+  execFileSync(pwsh(), ["-NoLogo", "-NoProfile", "-Command", check], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "inherit"],
   });
@@ -224,7 +249,7 @@ test("Windows install and update retain one guarded service generation", () => {
   assert.match(service, /CODEX_ROUTER_PREVIOUS_EXECUTE[\s\S]*CODEX_ROUTER_PREVIOUS_ARGUMENT/);
 
   const update = currentCheckoutInstaller("win32", "codex");
-  assert.equal(update.command, "powershell.exe");
+  assert.equal(path.basename(update.command), "pwsh.exe");
   assert.ok(update.args.includes("-CheckoutInstall"));
   assert.deepEqual(update.args.slice(-2), ["-Target", "codex"]);
   assert.equal(installationNeedsRefresh(undefined, "candidate"), true);
@@ -239,14 +264,24 @@ test(
   "Windows service installation grants its Limited task read access to the program tree",
   { skip: process.platform !== "win32" },
   () => {
-    const directory = mkdtempSync(path.join(os.tmpdir(), "codex-router-checkout-"));
+    const directory = mkdtempSync(path.join(fixtureHome, "codex-router-checkout-"));
     try {
+      // Model an owner-only checkout. Inherited host permissions could
+      // already grant Users access or leave an unmodifiable, unordered ACL.
+      execFileSync(pwsh(), ["-NoProfile", "-NonInteractive", "-Command", [
+        "$ErrorActionPreference = 'Stop'",
+        "$acl = [Security.AccessControl.DirectorySecurity]::new()",
+        "$acl.SetAccessRuleProtection($true, $false)",
+        "$owner = [Security.Principal.WindowsIdentity]::GetCurrent().User",
+        "$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($owner, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))",
+        "[IO.FileSystemAclExtensions]::SetAccessControl([IO.DirectoryInfo]::new($env:FIXTURE_DIRECTORY), $acl)",
+      ].join("; ")], { env: { ...process.env, FIXTURE_DIRECTORY: directory }, windowsHide: true });
       mkdirSync(path.join(directory, "src"));
       const start = path.join(directory, "src", "start.mjs");
       writeFileSync(start, "// fixture\n");
       ensureProgramTreeReadable(directory);
       const script = [
-        "$acl = [System.IO.File]::GetAccessControl($env:CODEX_ROUTER_START)",
+        "$acl = [IO.FileSystemAclExtensions]::GetAccessControl([IO.FileInfo]::new($env:CODEX_ROUTER_START))",
         "$users = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')",
         "$rights = [System.Security.AccessControl.FileSystemRights]::ReadAndExecute",
         "$rules = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))",
@@ -254,7 +289,7 @@ test(
         "[Console]::Out.Write(($null -ne $match).ToString())",
       ].join("; ");
       const result = execFileSync(
-        "powershell.exe",
+        pwsh(),
         ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
         {
           encoding: "utf8",
@@ -344,7 +379,7 @@ test("Windows commands dispatch from their checkout and preserve service, foregr
       ["switchyard-certification-evidence", ["synthetic evidence path"], "switchyard-certification-evidence.mjs", ["synthetic evidence path"]],
     ];
     for (const [command, args] of cases) {
-      const result = spawnSync("powershell.exe", [
+      const result = spawnSync(pwsh(), [
         "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
         path.join(source, "model-router.ps1"), "codex", command, ...args,
       ], { encoding: "utf8", windowsHide: true, timeout: 10_000 });
@@ -352,14 +387,14 @@ test("Windows commands dispatch from their checkout and preserve service, foregr
     }
     const calls = readFileSync(log, "utf8").trim().split(/\r?\n/u).map(JSON.parse);
     assert.deepEqual(calls, cases.map(([, , script, args]) => ({ script, args })));
-    const refused = spawnSync("powershell.exe", [
+    const refused = spawnSync(pwsh(), [
       "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
       path.join(source, "model-router.ps1"), "codex", "start", "--foreground", "extra",
     ], { encoding: "utf8", windowsHide: true, timeout: 10_000 });
     assert.notEqual(refused.status, 0);
     assert.match(refused.stderr, /Usage: model-router\.ps1 codex start/u);
     assert.equal(readFileSync(log, "utf8").trim().split(/\r?\n/u).length, cases.length);
-    const uninstall = spawnSync("powershell.exe", [
+    const uninstall = spawnSync(pwsh(), [
       "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
       path.join(source, "model-router.ps1"), "codex", "uninstall", "--purge-owned-state", "--force-service-replacement",
     ], { encoding: "utf8", windowsHide: true, timeout: 10_000 });
@@ -479,7 +514,7 @@ test("identical deployment preserves installed files and manifest without activa
     utimesSync(marker, originalTime, originalTime);
     const manifest = path.join(fixture.install, ".codex-router-deploy-manifest.json");
     const manifestBytes = readFileSync(manifest);
-    const result = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(fixture.source, "deploy-codex-router.ps1"), "-InstallDir", fixture.install], { encoding: "utf8", env: { ...process.env, DEPLOY_TEST_LOG: fixture.log } });
+    const result = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(fixture.source, "deploy-codex-router.ps1"), "-InstallDir", fixture.install], { encoding: "utf8", env: { ...process.env, DEPLOY_TEST_LOG: fixture.log } });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /nothing changed/u);
     assert.equal(statSync(marker).mtimeMs, originalTime.getTime());
@@ -495,7 +530,7 @@ test("no-op detection rejects unsafe stored paths before changing installed file
     const manifest = path.join(fixture.install, ".codex-router-deploy-manifest.json");
     writeFileSync(manifest, JSON.stringify({ version: 1, files: [...fixture.files, "../outside.txt"] }));
     const prior = readFileSync(manifest);
-    const result = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(fixture.source, "deploy-codex-router.ps1"), "-InstallDir", fixture.install], { encoding: "utf8", env: { ...process.env, DEPLOY_TEST_LOG: fixture.log } });
+    const result = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(fixture.source, "deploy-codex-router.ps1"), "-InstallDir", fixture.install], { encoding: "utf8", env: { ...process.env, DEPLOY_TEST_LOG: fixture.log } });
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /unsafe relative path/u);
     assert.deepEqual(readFileSync(manifest), prior);
@@ -513,7 +548,7 @@ test("documentation-only deployment publishes files without runtime acceptance o
     const files = [...f.files, "LICENSE"];
     writeFileSync(path.join(f.source, "maintenance/windows-package.json"), JSON.stringify({ version: 1, files }));
     writeFileSync(path.join(f.install, ".codex-router-deploy-manifest.json"), JSON.stringify({ version: 1, files }));
-    const result = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(f.source, "deploy-codex-router.ps1"), "-InstallDir", f.install], {
+    const result = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(f.source, "deploy-codex-router.ps1"), "-InstallDir", f.install], {
       windowsHide: true, encoding: "utf8", timeout: 30_000, env: { ...process.env, DEPLOY_TEST_LOG: f.log },
     });
     assert.equal(result.status, 0, result.stderr);
@@ -529,7 +564,7 @@ test("retired package membership remains a change even when source and installed
     alignDeploymentFixture(fixture);
     for (const directory of [fixture.source, fixture.install]) writeFileSync(path.join(directory, "retired.txt"), "same retired bytes");
     writeFileSync(path.join(fixture.install, ".codex-router-deploy-manifest.json"), JSON.stringify({ version: 1, files: [...fixture.files, "retired.txt"] }));
-    const result = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(fixture.source, "deploy-codex-router.ps1"), "-InstallDir", fixture.install], { encoding: "utf8", env: { ...process.env, DEPLOY_TEST_LOG: fixture.log } });
+    const result = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(fixture.source, "deploy-codex-router.ps1"), "-InstallDir", fixture.install], { encoding: "utf8", env: { ...process.env, DEPLOY_TEST_LOG: fixture.log } });
     assert.equal(result.status, 0, result.stderr);
     assert.throws(() => readFileSync(path.join(fixture.install, "retired.txt")), { code: "ENOENT" });
   } finally { rmSync(fixture.directory, { recursive: true, force: true }); }
@@ -544,7 +579,7 @@ test("a staged Windows deployment preserves Unicode package paths and prunes the
     writeFileSync(path.join(fixture.source, "maintenance/windows-package.json"), JSON.stringify({ version: 1, files: fixture.files }), "utf8");
     writeFileSync(path.join(fixture.install, retired), "previous Unicode path", "utf8");
     writeFileSync(path.join(fixture.install, ".codex-router-deploy-manifest.json"), JSON.stringify({ version: 1, files: [...fixture.files.filter(file => file !== added), "retired.txt", retired] }), "utf8");
-    const result = spawnSync("powershell.exe", [
+    const result = spawnSync(pwsh(), [
       "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
       path.join(fixture.source, "deploy-codex-router.ps1"),
       "-InstallDir", fixture.install,
@@ -569,7 +604,7 @@ test("a staged Windows deployment preserves Unicode package paths and prunes the
 test("a forced deployment failure restores and verifies the previous generation", { skip: process.platform !== "win32" }, () => {
   const fixture = deploymentFixture({ candidateFails: true });
   try {
-    const result = spawnSync("powershell.exe", [
+    const result = spawnSync(pwsh(), [
       "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
       path.join(fixture.source, "deploy-codex-router.ps1"),
       "-InstallDir", fixture.install,
@@ -603,7 +638,7 @@ test("packaged deployment rejects incomplete acceptance and retains failed recov
       const quote = (text) => `'${text.replaceAll("'", "''")}'`;
       writeFileSync(wrapper, `try { & ${quote(path.join(f.source, "deploy-codex-router.ps1"))} -InstallDir ${quote(f.install)} }
 catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }`);
-      const result = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", wrapper], {
+      const result = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", wrapper], {
         windowsHide: true, encoding: "utf8", timeout: 30_000, env: { ...process.env, DEPLOY_TEST_LOG: f.log },
       });
       assert.equal(result.error, undefined, result.stderr);
@@ -646,11 +681,11 @@ test("packaged handoff preserves explicit force for installation and recovery", 
     writeFileSync(path.join(f.source, "src/service-drain.mjs"), "if(process.argv[2]==='prepare'&&!process.argv.includes('--force-service-replacement'))process.exitCode=7;");
     const command = ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(f.source, "deploy-codex-router.ps1"), "-InstallDir", f.install];
     const options = { windowsHide: true, encoding: "utf8", timeout: 30_000, env: { ...process.env, DEPLOY_TEST_LOG: f.log } };
-    const denied = spawnSync("powershell.exe", command, options);
+    const denied = spawnSync(pwsh(), command, options);
     assert.notEqual(denied.status, 0);
     assert.match(denied.stderr, /replacement was deferred/u);
     assert.equal(readFileSync(path.join(f.install, "marker.txt"), "utf8"), "previous\n");
-    const forced = spawnSync("powershell.exe", [...command, "-ForceServiceReplacement"], options);
+    const forced = spawnSync(pwsh(), [...command, "-ForceServiceReplacement"], options);
     assert.notEqual(forced.status, 0);
     assert.match(forced.stderr, /previous healthy generation was restored/u);
     assert.deepEqual(readFileSync(f.log, "utf8").trim().split(/\r?\n/u), ["candidate", "previous"]);

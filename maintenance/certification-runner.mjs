@@ -1,3 +1,4 @@
+import { pwsh } from "../src/powershell.mjs";
 // Authorized synthetic checks, followed by reviewed publication. No route or
 // persistent Codex setting is changed by the runner.
 import assert from "node:assert/strict";
@@ -239,7 +240,7 @@ Raw transcripts, ciphertext and session identifiers are omitted.
 }
 
 function powershell(script, environment = {}) {
-  const result = spawnSync("powershell.exe", ["-NoLogo","-NoProfile","-NonInteractive","-Command",script], {windowsHide:true,encoding:"utf8",timeout:15000,env:{...process.env,...environment}});
+  const result = spawnSync(pwsh(), ["-NoLogo","-NoProfile","-NonInteractive","-Command",script], {windowsHide:true,encoding:"utf8",timeout:15000,env:{...process.env,...environment}});
   requireCondition(!result.error && result.status === 0, "The Windows certification context could not be verified.");
   return result.stdout.trim();
 }
@@ -326,7 +327,7 @@ export async function runCertification(options) {
   requireCondition(path.dirname(options.directory) === generated && !existsSync(options.directory), "Use a new direct child directory under generated/ for each run.");
   requireCondition(!existsSync(generated) || !lstatSync(generated).isSymbolicLink(), "The generated directory must not be a link.");
   mkdirSync(options.directory,{recursive:true});
-  powershell("$ErrorActionPreference='Stop'; $user=[Security.Principal.WindowsIdentity]::GetCurrent(); $owner=[IO.Directory]::GetAccessControl($env:CODEX_ROUTER_CERTIFICATION_DIRECTORY).GetOwner([Security.Principal.SecurityIdentifier]); if ($user.Name -match 'CodexSandbox' -or $owner.Value -ne $user.User.Value) { throw 'Use a fresh workspace created by the normal Windows user' }",{CODEX_ROUTER_CERTIFICATION_DIRECTORY:options.directory});
+  powershell("$ErrorActionPreference='Stop'; $user=[Security.Principal.WindowsIdentity]::GetCurrent(); $owner=[IO.FileSystemAclExtensions]::GetAccessControl([IO.DirectoryInfo]::new($env:CODEX_ROUTER_CERTIFICATION_DIRECTORY)).GetOwner([Security.Principal.SecurityIdentifier]); if ($user.Name -match 'CodexSandbox' -or $owner.Value -ne $user.User.Value) { throw 'Use a fresh workspace created by the normal Windows user' }",{CODEX_ROUTER_CERTIFICATION_DIRECTORY:options.directory});
   const save = (name,value) => writePrivateJson(path.join(options.directory,name),value);
   let phase = "preflight", latestResult;
   try {

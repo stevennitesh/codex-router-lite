@@ -1,3 +1,4 @@
+import { pwsh } from "./powershell.mjs";
 import { createHash } from "node:crypto";
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -32,7 +33,7 @@ function processCommand() {
     "  } catch {}",
     "}",
   ].join("\n");
-  return ["powershell.exe", [
+  return [pwsh(), [
     "-NoLogo",
     "-NoProfile",
     "-NonInteractive",

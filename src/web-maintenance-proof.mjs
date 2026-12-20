@@ -1,3 +1,4 @@
+import { pwsh } from "./powershell.mjs";
 import { spawnSync, execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
@@ -15,7 +16,6 @@ const failure = (phase = "classification", reason = "unconfirmed", details = {})
   `Forced Web maintenance requires a fresh complete census proving Codex, its managed adapter and both official runtime cohorts have exited. Process proof: ${phase}/${reason}.${Object.keys(details).length ? ` ${JSON.stringify(details)}` : ""}`),
 { code: "ERR_WEB_MAINTENANCE_PROOF", diagnostic: { phase, reason, ...details } });
 const args = ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", helper];
-const shell = () => path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
 
 function helperFailure(phase, stderr, fallback) {
   try {
@@ -74,7 +74,7 @@ export function readWebProcessCensus({ roots, spawn = spawnSync, ownPid = proces
     if (!Number.isSafeInteger(ownPid) || ownPid < 1 || ownPid > 0x7fffffff || !Array.isArray(roots) || !roots.length
         || roots.some(root => typeof root !== "string" || !root.trim() || root.includes("\0") || !path.isAbsolute(root))) throw failure("census", "invalid-scope");
     const scope = { ownPid, roots: [...new Set(roots.map(normalize))] };
-    const result = spawn(shell(), args, { input: JSON.stringify({ action: "census", scope }), encoding: "utf8", windowsHide: true, timeout: 20_000, maxBuffer: 4 * 1024 * 1024 });
+    const result = spawn(pwsh(), args, { input: JSON.stringify({ action: "census", scope }), encoding: "utf8", windowsHide: true, timeout: 20_000, maxBuffer: 4 * 1024 * 1024 });
     if (result.error) throw failure("census", result.error.code === "ETIMEDOUT" ? "timeout" : "launch-failed");
     if (result.status !== 0) throw helperFailure("census", result.stderr, "helper-failed");
     return JSON.parse(result.stdout);
@@ -192,7 +192,7 @@ export async function waitForWebMaintenanceExit(adapter, { timeoutMs = 30 * 60_0
 
 export async function waitForWebMaintenanceGenerations(processes, timeoutMs) {
   await new Promise((resolve, reject) => {
-    const child = execFile(shell(), args, { encoding: "utf8", windowsHide: true, timeout: timeoutMs + 20_000, maxBuffer: 128 * 1024 }, (error, stdout, stderr) => {
+    const child = execFile(pwsh(), args, { encoding: "utf8", windowsHide: true, timeout: timeoutMs + 20_000, maxBuffer: 128 * 1024 }, (error, stdout, stderr) => {
       if (error) { reject(helperFailure("wait", stderr, error.killed ? "timeout" : "helper-failed")); return; }
       try {
         if (JSON.parse(stdout).waited !== true) throw failure("wait", "invalid-response");

@@ -5,7 +5,7 @@ Codex Router Lite supports the Windows Codex desktop app and native Codex CLI.
 ## Requirements
 
 - Windows 10 or Windows 11
-- Windows PowerShell 5.1 or PowerShell 7
+- Run the installer from a self-contained PowerShell 7 installation. Install in `C:\Program Files\PowerShell\7\pwsh.exe` (on the Windows drive) for all accounts and elevated operations. Non-elevated accounts can also use the portable distribution at `%USERPROFILE%\.dotnet\tools\pwsh.exe`. Linked paths and shims requiring a custom .NET runtime are unsupported.
 - Node.js 22.19 or newer
 - Python 3.11 or newer, or `uv`
 - an installed Codex build
@@ -143,7 +143,7 @@ the service-operation lock for its lifetime and leaves the managed process recor
 untouched. Service operations wait and then fail while that lock is held; exit
 the foreground supervisor before using managed start, stop, or restart.
 
-Initial process-record creation allows cold Windows PowerShell probes 45 seconds
+Initial process-record creation allows cold PowerShell 7 probes 45 seconds
 and retries a timeout once. Ordinary ownership and stop probes retain their
 five-second budget. A completed negative probe is not retried, and private-state
 ACL failures still prevent publication.

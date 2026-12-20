@@ -1,3 +1,4 @@
+import { pwsh } from "../src/powershell.mjs";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
@@ -426,8 +427,8 @@ test(`recovery refuses a ${fault} prior before stopping service`, windows, async
         : lstat(target, ...args));
       syncBuiltinESMExports();
     } else {
-      const script = "$ErrorActionPreference='Stop';$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User;$acl=[IO.File]::GetAccessControl($env:FIXTURE_FILE);$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,[Security.AccessControl.FileSystemRights]::ReadData,[Security.AccessControl.AccessControlType]::Deny));[IO.File]::SetAccessControl($env:FIXTURE_FILE,$acl)";
-      execFileSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
+      const script = "$ErrorActionPreference='Stop';$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User;$acl=[IO.FileSystemAclExtensions]::GetAccessControl([IO.FileInfo]::new($env:FIXTURE_FILE));$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,[Security.AccessControl.FileSystemRights]::ReadData,[Security.AccessControl.AccessControlType]::Deny));[IO.FileSystemAclExtensions]::SetAccessControl([IO.FileInfo]::new($env:FIXTURE_FILE),$acl)";
+      execFileSync(pwsh(), ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
         windowsHide: true, timeout: 15_000, env: { ...process.env, FIXTURE_FILE: f.paths.backup },
       });
     }

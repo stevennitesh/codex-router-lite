@@ -1,3 +1,4 @@
+import { pwsh } from "../src/powershell.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -26,7 +27,7 @@ if ($Case -eq 'native-exit') { & $env:NODE_TEST_BINARY -e 'process.exit(19)' }
       const request = path.join(operation,"request.json");
       const valid = scenario === "valid" || scenario === "unicode";
       writeFileSync(request,JSON.stringify({script:scenario === "unicode" ? unicodeFixture : fixture,requireAcceptance:true,environment:{DEPLOY_TEST_LABEL:"caf\u00e9"},parameters:{InProcess:true,ExpectedRouterCommit:"A".repeat(40),ExpectedBinarySha256:"C".repeat(64),Case:scenario,Label:"caf\u00e9"}}),"utf8");
-      const run = spawnSync("powershell.exe",["-NoLogo","-NoProfile","-ExecutionPolicy","Bypass","-File","maintenance/deployment-worker.ps1","-RequestPath",request],{windowsHide:true,encoding:"utf8",timeout:10000,env:{...process.env,NODE_TEST_BINARY:process.execPath}});
+      const run = spawnSync(pwsh(),["-NoLogo","-NoProfile","-ExecutionPolicy","Bypass","-File","maintenance/deployment-worker.ps1","-RequestPath",request],{windowsHide:true,encoding:"utf8",timeout:10000,env:{...process.env,NODE_TEST_BINARY:process.execPath}});
       const result = JSON.parse(readFileSync(path.join(operation,"result.json"),"utf8"));
       assert.equal(result.state,"completed"); assert.equal(result.succeeded,valid,`${scenario}: ${run.stderr}`);
       assert.equal(run.status,valid ? 0 : 1,`${scenario}: ${run.stderr}`);

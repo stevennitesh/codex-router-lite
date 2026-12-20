@@ -1,3 +1,4 @@
+import { pwsh } from "../src/powershell.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -65,7 +66,7 @@ $boundArguments=$SuggestedCommand.Split(' ')[1..4]
       assert.equal(command.split(" ").length, 5);
       // The real parameter declaration validates binding; the product body and
       // protected key command are never executed.
-      const bound = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", probe, "-Source", path.join(root, "model-router.ps1"), "-SuggestedCommand", command], {
+      const bound = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", probe, "-Source", path.join(root, "model-router.ps1"), "-SuggestedCommand", command], {
         encoding: "utf8", windowsHide: true, timeout: 10_000,
       });
       assert.equal(bound.status, 0, bound.stderr || bound.error?.message);
@@ -170,7 +171,7 @@ Write-Output "FIXTURE_SCOPED_CALLS=$global:scopedCalls"
         runtimeUpdateStatus: mode === "web-refresh-required" ? "refresh-required" : mode === "web-manifest-required" ? "manifest-required" : mode === "web-disabled" ? "not-configured" : "current",
         detail: "not-safe-private-web-metadata",
       };
-      const skip = mode.startsWith("skip"), result = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", wrapper, ...(skip ? ["-SkipTests"] : []), ...(mode === "full" ? ["-FullTests"] : []), ...(mode === "online" ? ["-Online"] : [])], {
+      const skip = mode.startsWith("skip"), result = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", wrapper, ...(skip ? ["-SkipTests"] : []), ...(mode === "full" ? ["-FullTests"] : []), ...(mode === "online" ? ["-Online"] : [])], {
         encoding: "utf8", windowsHide: true, timeout: 15_000,
         env: { ...process.env, DIAGNOSTICS_CHECKS: doctor.stdout, DIAGNOSTICS_WEB_STATUS: JSON.stringify(webStatus), DIAGNOSTICS_PLUGIN: mode === "skip-missing-plugin" ? "missing" : "present", DIAGNOSTICS_FAIL_TESTS: mode === "failed-tests" ? "1" : "0", DIAGNOSTICS_FAIL_SCOPED: mode === "failed-scoped" ? "1" : "0" },
       });

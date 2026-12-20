@@ -1,3 +1,4 @@
+import path from "node:path";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
@@ -41,7 +42,7 @@ test("scheduled task queries parse observed state and retain inconclusive failur
     assert.deepEqual(await windowsScheduledTaskState({ execFile, platform: "win32" }), expected, output);
   }
   assert.equal(await windowsScheduledTaskState({ platform: "win32", execFile: () => { throw new Error("access denied"); } }), undefined);
-  assert.equal(invocation.executable, "powershell.exe");
+  assert.equal(path.basename(invocation.executable), "pwsh.exe");
   assert.equal(invocation.options.timeout, 10_000);
   assert.equal(invocation.options.windowsHide, true);
   assert.equal(invocation.options.env.CODEX_ROUTER_TASK, "Codex Router");

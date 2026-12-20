@@ -1,3 +1,4 @@
+import { pwsh } from "../src/powershell.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -38,7 +39,7 @@ const value = supplied === undefined ? ${JSON.stringify(mode === "absent" ? null
   : JSON.parse(Buffer.from(supplied, "base64").toString("utf8"));
 process.stdout.write(JSON.stringify(value).replace(/[\\u007f-\\uffff]/g, c => "\\\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")));
 `);
-      const result = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+      const result = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
         path.join(root, "test/fixtures/switchyard-recovery.ps1"), "-CodeRoot", root, "-FixtureRoot", directory, "-Mode", "adapter-binding",
         ...(mode === "original-before-refresh" ? ["-RollbackAdapterJson", JSON.stringify(original)] : []),
         ...(mode === "publication-failure" ? ["-Case", mode] : [])], { encoding: "utf8", timeout: 25_000 });
@@ -107,7 +108,7 @@ test("root restart follows the manifest and root deploy rejects checkout overlap
     writeFileSync(path.join(installed, "src/service.mjs"), `import {writeFileSync} from 'node:fs'; writeFileSync(${JSON.stringify(restarted)}, JSON.stringify(process.argv.slice(2)));`);
     const manifestPath = path.join(state, "install-manifest.json");
     writeFileSync(manifestPath, JSON.stringify({ version: 1, current: { sourceRoot: installed } }));
-    const run = (script) => spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(source, script)], { encoding: "utf8", env: { ...process.env, CODEX_HOME: path.join(directory, "home"), MODEL_ROUTER_STATE_DIR: state, CODEX_ROUTER_STATE_DIR: state }, timeout: 10_000 });
+    const run = (script) => spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(source, script)], { encoding: "utf8", env: { ...process.env, CODEX_HOME: path.join(directory, "home"), MODEL_ROUTER_STATE_DIR: state, CODEX_ROUTER_STATE_DIR: state }, timeout: 10_000 });
     const restart = run("restart-codex-router.ps1");
     assert.equal(restart.status, 0, restart.stderr);
     assert.deepEqual(JSON.parse(readFileSync(restarted, "utf8")), ["restart"]);
@@ -120,7 +121,7 @@ test("root restart follows the manifest and root deploy rejects checkout overlap
 });
 test("the independent deployment worker survives termination of the entire caller tree", { skip: process.platform !== "win32", timeout: 60_000 }, async () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), "independent-deployment-"));
-  const parent = spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(root, "test/fixtures/independent-deployment.ps1"), "-FixtureRoot", directory, "-CodeRoot", root], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+  const parent = spawn(pwsh(), ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(root, "test/fixtures/independent-deployment.ps1"), "-FixtureRoot", directory, "-CodeRoot", root], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
   let output = "";
   parent.stdout.on("data", (chunk) => { output += chunk; });
   parent.stderr.on("data", (chunk) => { output += chunk; });
@@ -171,7 +172,7 @@ for (const failure of ["none", "drain", "install", "health", "acceptance", "stop
   test(`checkout deployment handles ${failure} with exact generation ownership`, { skip: process.platform !== "win32" }, () => {
     const directory = mkdtempSync(path.join(os.tmpdir(), "switchyard-transaction-"));
     try {
-      const result = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(root, "test/fixtures/switchyard-transaction.ps1"), "-CodeRoot", root, "-FixtureRoot", directory, "-Failure", failure], { encoding: "utf8", timeout: 20_000 });
+      const result = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(root, "test/fixtures/switchyard-transaction.ps1"), "-CodeRoot", root, "-FixtureRoot", directory, "-Failure", failure], { encoding: "utf8", timeout: 20_000 });
       assert.equal(result.status, 0, result.stderr);
       const read = (name) => readFileSync(path.join(directory, name), "utf8").replace(/^\uFEFF/u, "");
       const outcome = JSON.parse(read("outcome.json"));
@@ -223,7 +224,7 @@ test("explicit forced checkout deployment keeps transaction recovery and restore
   for (const failure of ["none","configuration","health"]) {
     const directory = mkdtempSync(path.join(os.tmpdir(),"switchyard-forced-transaction-"));
     try {
-      const result = spawnSync("powershell.exe",["-NoLogo","-NoProfile","-ExecutionPolicy","Bypass","-File",path.join(root,"test/fixtures/switchyard-transaction.ps1"),"-CodeRoot",root,"-FixtureRoot",directory,"-Failure",failure,"-ForceServiceReplacement"],{encoding:"utf8",timeout:20000});
+      const result = spawnSync(pwsh(),["-NoLogo","-NoProfile","-ExecutionPolicy","Bypass","-File",path.join(root,"test/fixtures/switchyard-transaction.ps1"),"-CodeRoot",root,"-FixtureRoot",directory,"-Failure",failure,"-ForceServiceReplacement"],{encoding:"utf8",timeout:20000});
       assert.equal(result.status,0,result.stderr);
       const read = name => readFileSync(path.join(directory,name),"utf8").replace(/^\uFEFF/u,"");
       const outcome = JSON.parse(read("outcome.json"));

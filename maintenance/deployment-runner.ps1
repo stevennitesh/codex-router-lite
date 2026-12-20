@@ -5,6 +5,11 @@ function Start-IndependentDeployment([string]$ScriptPath, [hashtable]$Parameters
   if ($null -ne $ReopenCodex -and (-not $RequireAcceptance -or $AcceptanceKind -ne 'web-runtime-maintenance')) {
     throw 'Codex reopen is restricted to accepted Web runtime maintenance.'
   }
+  $powershell = [Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
+  if ($PSVersionTable.PSVersion.Major -ne 7 -or [IO.Path]::GetFileName($powershell) -ne 'pwsh.exe' -or
+      -not (Test-Path -LiteralPath $powershell -PathType Leaf)) {
+    throw 'Start independent deployment from PowerShell 7 (pwsh.exe).'
+  }
   . (Join-Path $PSScriptRoot "deployment-json.ps1")
   $deploymentHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME ".codex" }
   $operationRoot = Join-Path $deploymentHome "codex-router\deployments\$([Guid]::NewGuid().ToString('N'))"
@@ -36,7 +41,6 @@ function Start-IndependentDeployment([string]$ScriptPath, [hashtable]$Parameters
   & node --input-type=module -e $protect $securityModule @privatePaths
   if ($LASTEXITCODE -ne 0) { throw "Could not protect the independent deployment request and logs." }
   $worker = Join-Path $PSScriptRoot "deployment-worker.ps1"
-  $powershell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
   $commandLine = '"' + $powershell + '" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $worker + '" -RequestPath "' + $requestPath + '"'
   $startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
   $created = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $commandLine; CurrentDirectory = $RepoRoot; ProcessStartupInformation = $startup }

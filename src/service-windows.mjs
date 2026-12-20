@@ -1,3 +1,4 @@
+import { pwsh } from "./powershell.mjs";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
@@ -279,30 +280,27 @@ function taskSnapshot({ heartbeatStart } = {}) {
     CODEX_ROUTER_LEGACY_EXECUTE: legacy.execute,
     CODEX_ROUTER_LEGACY_ARGUMENT: legacy.argument,
   };
-  for (const executable of ["powershell.exe", "pwsh.exe"]) {
-    try {
-      const snapshot = JSON.parse(execFileSync(
-        executable,
-        ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
-        {
-          encoding: "utf8",
-          env,
-          stdio: ["ignore", "pipe", "ignore"],
-          timeout: TASK_STATE_TIMEOUT_MS,
-          windowsHide: true,
-        },
-      ));
-      if (snapshot?.exists === false) return { exists: false };
-      if (snapshot?.exists !== true || typeof snapshot.owned !== "boolean"
-        || typeof snapshot.state !== "string"
-        || typeof snapshot.running !== "boolean" || typeof snapshot.xml !== "string" || !snapshot.xml
-        || typeof snapshot.sddl !== "string" || !snapshot.sddl) throw new Error("Invalid task snapshot.");
-      return snapshot;
-    } catch {
-      // A second host may work; neither host's failure proves absence.
-    }
+  try {
+    const snapshot = JSON.parse(execFileSync(
+      pwsh(),
+      ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
+      {
+        encoding: "utf8",
+        env,
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: TASK_STATE_TIMEOUT_MS,
+        windowsHide: true,
+      },
+    ));
+    if (snapshot?.exists === false) return { exists: false };
+    if (snapshot?.exists !== true || typeof snapshot.owned !== "boolean"
+      || typeof snapshot.state !== "string"
+      || typeof snapshot.running !== "boolean" || typeof snapshot.xml !== "string" || !snapshot.xml
+      || typeof snapshot.sddl !== "string" || !snapshot.sddl) throw new Error("Invalid task snapshot.");
+    return snapshot;
+  } catch {
+    throw new Error(`Unable to verify ownership of the existing ${taskName} scheduled task.`);
   }
-  throw new Error(`Unable to verify ownership of the existing ${taskName} scheduled task.`);
 }
 
 function assertOwnedTask(snapshot) {
@@ -356,7 +354,7 @@ function restoreInstallState(snapshot, launchers) {
     "$scheduler.GetFolder('\\').GetTask($env:CODEX_ROUTER_TASK).SetSecurityDescriptor([string]$payload.sddl, 0x10)",
   ].join("; ");
   execFileSync(
-    "powershell.exe",
+    pwsh(),
     ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
     {
       encoding: "utf8",
@@ -383,7 +381,7 @@ function registerTaskXml(xml) {
   ].join("; ");
   try {
     execFileSync(
-      "powershell.exe",
+      pwsh(),
       ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
       {
         env: { ...process.env, CODEX_ROUTER_TASK: taskName },
@@ -426,7 +424,7 @@ function registerTaskXml(xml) {
 
 function installTask() {
   if (skipServiceManagerCall()) return;
-  const identity = execFileSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
+  const identity = execFileSync(pwsh(), ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
     "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); [Console]::Out.Write([Security.Principal.WindowsIdentity]::GetCurrent().Name)"], {
     encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: TASK_STATE_TIMEOUT_MS, windowsHide: true,
   }).trim();
@@ -597,26 +595,23 @@ function removeTask(snapshot) {
 function taskState() {
   const script =
     "try { [Console]::Out.Write((Get-ScheduledTask -TaskName $env:CODEX_ROUTER_TASK).State.ToString()) } catch { exit 1 }";
-  for (const executable of ["powershell.exe", "pwsh.exe"]) {
-    try {
-      return execFileSync(
-        executable,
-        ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
-        {
-          encoding: "utf8",
-          env: { ...process.env, CODEX_ROUTER_TASK: taskName },
-          stdio: ["ignore", "pipe", "ignore"],
-          timeout: TASK_STATE_TIMEOUT_MS,
-          // Status can be polled from the Windows app, so keep the helper
-          // console hidden.
-          windowsHide: true,
-        },
-      ).trim().toLowerCase();
-    } catch {
-      // Try Windows PowerShell after PowerShell Core, or fall back to schtasks.
-    }
+  try {
+    return execFileSync(
+      pwsh(),
+      ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
+      {
+        encoding: "utf8",
+        env: { ...process.env, CODEX_ROUTER_TASK: taskName },
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: TASK_STATE_TIMEOUT_MS,
+        // Status can be polled from the Windows app, so keep the helper
+        // console hidden.
+        windowsHide: true,
+      },
+    ).trim().toLowerCase();
+  } catch {
+    return undefined;
   }
-  return undefined;
 }
 
 async function taskRunning() {

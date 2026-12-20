@@ -1,3 +1,4 @@
+import { pwsh } from "../src/powershell.mjs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
@@ -217,7 +218,7 @@ function Get-WebMaintenanceProcess { [CmdletBinding()]param($Id)
 }
 `;
     writeFileSync(script, maintenanceFixture(prefix));
-    const result = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], {
+    const result = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], {
       input: JSON.stringify(censusRequest()), encoding: "utf8", windowsHide: true, timeout: 15_000,
     });
     assert.equal(result.status, 0, result.stderr);
@@ -263,7 +264,7 @@ function Get-WebMaintenanceProcess { [CmdletBinding()]param($Id)
   return $process
 }
 `, '[Console]::Out.Write("`n" + (ConvertTo-Json -InputObject @($script:nativeCalls) -Compress))'));
-    const result = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], {
+    const result = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], {
       input: JSON.stringify(censusRequest(fixtureAdapter)), encoding: "utf8", windowsHide: true, timeout: 15_000,
     });
     assert.equal(result.status, 0, result.stderr); assert.doesNotMatch(result.stderr, /PRIVATE_LIFETIME_CANARY/u);
@@ -296,7 +297,7 @@ try { $missing = Get-WebMaintenanceProcess -Id 2147483647 -ErrorAction Stop; $mi
 catch { if ($_.FullyQualifiedErrorId -match '^NoProcessFoundForGivenId(?:,|$)') { $absent = $true } else { throw } }
 [Console]::Out.Write((@{ live = [bool]$live; absent = $absent } | ConvertTo-Json -Compress))
 `, "", false));
-  const result = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], {
+  const result = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], {
     encoding: "utf8", windowsHide: true, timeout: 15_000,
   });
   assert.equal(result.status, 0, result.stderr);
@@ -355,15 +356,15 @@ function Get-WebMaintenanceProcess { [CmdletBinding()]param($Id)
 }
 `;
     writeFileSync(script, maintenanceFixture(prefix, '[Console]::Out.Write("`n" + (ConvertTo-Json -InputObject @($script:nativeCalls) -Compress))'));
-    if (scenario === "live") for (const scope of [undefined, { ownPid, roots: ["relative"] }, { ownPid: 0, roots: ["C:\\"] }]) {
-      const invalid = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], {
+    if (scenario === "live") for (const scope of [undefined, { ownPid, roots: ["relative"] }, ...[0, "400", 1.5, 2147483648].map(ownPid => ({ ownPid, roots: ["C:\\"] }))]) {
+      const invalid = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], {
         input: JSON.stringify({ action: "census", scope }), encoding: "utf8", windowsHide: true, timeout: 15_000,
       });
       assert.equal(invalid.status, 1);
       assert.deepEqual(JSON.parse(invalid.stderr), { phase: "census", reason: "invalid-scope", role: "none" });
     }
     const inspect = scope => {
-      const result = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], {
+      const result = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], {
         input: JSON.stringify({ action: "census", scope }), encoding: "utf8", windowsHide: true, timeout: 15_000,
       });
       assert.equal(result.status, 0, result.stderr); assert.doesNotMatch(result.stderr, /PRIVATE_CENSUS_CANARY/u);
@@ -419,7 +420,7 @@ function Get-WebMaintenanceProcess { [CmdletBinding()]param($Id)
 }
 `;
     writeFileSync(script, maintenanceFixture(prefix));
-    const result = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], {
+    const result = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], {
       input: JSON.stringify({ action: "wait", processes: [{ pid: child.pid, identity }], timeoutMs: 1000 }),
       encoding: "utf8", windowsHide: true, timeout: 15_000,
     });
@@ -457,7 +458,7 @@ function Get-WebMaintenanceProcess { [CmdletBinding()]param($Id)
 }
 `;
     writeFileSync(script, maintenanceFixture(prefix));
-    const result = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], {
+    const result = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], {
       input: JSON.stringify({ action: "wait", processes: [{ pid: 1234, identity: "100|C:\\fixture\\node_repl.exe", name: "node_repl.exe" }], timeoutMs: 1000 }),
       encoding: "utf8", windowsHide: true, timeout: 15_000,
     });

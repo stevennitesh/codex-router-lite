@@ -1,3 +1,4 @@
+import { pwsh } from "./powershell.mjs";
 import { execFileSync } from "node:child_process";
 
 import { secretEntryFeedback, secretEntryProblem } from "./secret-entry.mjs";
@@ -20,30 +21,26 @@ function windowsHiddenPromptArgs(script = WINDOWS_HIDDEN_PROMPT_SCRIPT) {
   ];
 }
 
-const WINDOWS_POWERSHELL_CANDIDATES = ["powershell.exe", "pwsh.exe"];
-
 function runPrompt(label, args, purpose) {
   // Own the visible label here so child diagnostics can be captured and
   // discarded. They can carry partially captured input on a failed prompt.
   process.stdout.write(`${label}: `);
-  for (const executable of WINDOWS_POWERSHELL_CANDIDATES) {
-    try {
-      return execFileSync(executable, args, {
-        encoding: "utf8",
-        env: { ...process.env, CODEX_ROUTER_PROMPT_LABEL: label },
-        stdio: ["inherit", "pipe", "pipe"],
-      });
-    } catch (error) {
-      if (error?.code === "ENOENT") continue;
-      // Never retain the original error or cause: execFileSync errors carry
-      // stdout, stderr and output buffers even when message looks harmless.
-      const status = Number.isInteger(error?.status) ? ` (exit ${error.status})` : "";
-      const failure = new Error(`PowerShell ${purpose} failed${status}. Nothing was saved.`);
-      failure.code = "secret_prompt_failed";
-      throw failure;
-    }
+  try {
+    return execFileSync(pwsh(), args, {
+      encoding: "utf8",
+      env: { ...process.env, CODEX_ROUTER_PROMPT_LABEL: label },
+      stdio: ["inherit", "pipe", "pipe"],
+    });
+  } catch (error) {
+    // Do not expose stdout, stderr or the original cause on capture failure.
+    const status = Number.isInteger(error?.status) ? ` (exit ${error.status})` : "";
+    const message = error?.code === "ENOENT"
+      ? "PowerShell 7 is required for interactive input."
+      : `PowerShell ${purpose} failed${status}.`;
+    const failure = new Error(`${message} Nothing was saved.`);
+    failure.code = "secret_prompt_failed";
+    throw failure;
   }
-  throw new Error("PowerShell is required for interactive input, but neither powershell.exe nor pwsh.exe could be started. Nothing was saved.");
 }
 
 function hiddenPrompt(label) {

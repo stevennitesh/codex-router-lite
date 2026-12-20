@@ -1,3 +1,4 @@
+import { pwsh } from "../src/powershell.mjs";
 import assert from "node:assert/strict";
 import cp from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -48,7 +49,7 @@ async function fixture(body) {
     // This exact descendant belongs to the still-open fixture ChildProcess
     // generation. A failed negative control leaves it alive intentionally.
     if (pid && alive(pid)) {
-      const commandLine = cp.spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
+      const commandLine = cp.spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
         `Get-CimInstance Win32_Process -Filter 'ProcessId = ${pid}' -ErrorAction Stop | Select-Object -ExpandProperty CommandLine`], { encoding: "utf8", windowsHide: true, timeout: 5_000 });
       assert.equal(commandLine.status, 0);
       assert.ok(commandLine.stdout.includes(descendant));
@@ -241,7 +242,7 @@ export async function stopWindowsBatchChild(child,lifecycle){let proof;try{proof
     await assert.rejects(withServiceOperationLock(() => "replacement", { stateDir: state, waitMs: 500, retryMs: 25 }), /Another background-service operation/u);
     child.send({ type: "checkpoint" });
     assert.equal((await message("checkpoint")).completed, false);
-    const entries = cp.spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
+    const entries = cp.spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
       `Get-ChildItem -LiteralPath '${path.join(state,"service-operation.lock").replaceAll("'","''")}' | Select-Object -ExpandProperty Name`], { encoding: "utf8", windowsHide: true, timeout: 5_000 });
     assert.equal(entries.status, 0);
     assert.match(entries.stdout, new RegExp(`owner-${child.pid}-`));

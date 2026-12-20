@@ -1,3 +1,4 @@
+import { pwsh } from "../src/powershell.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, lstatSync, mkdirSync } from "node:fs";
@@ -108,7 +109,7 @@ export async function restoreWebMaintenanceNativeCompaction(restoration, { prove
 async function deploy({ expectedCommit, candidateBinary, expectedBinarySha256, deploymentAcceptancePath, rollbackAdapter }) {
   if (!deploymentAcceptancePath) throw new Error("Independent maintenance requires a protected underlying deployment receipt path.");
   writePrivateFile(deploymentAcceptancePath, "");
-  const executable = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const executable = pwsh();
   const status = await new Promise((resolve, reject) => {
     // Refresh has already restarted the stale generation. Keep the deployment
     // drain strict so earlier maintenance approval cannot interrupt new work.

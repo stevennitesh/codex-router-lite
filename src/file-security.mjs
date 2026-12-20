@@ -1,3 +1,4 @@
+import { pwsh } from "./powershell.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
@@ -29,7 +30,7 @@ const WINDOWS_PRIVATE_ASYNC_OUTPUT_LIMIT = 64 * 1024;
 // `/grant:r:` could throw "system error 1332" over a non-canonical DACL, and
 // its NTAccount translation throws IdentityNotMappedException for an orphaned
 // SID or an unreachable DC. So the per-write cost is one cold-start of
-// powershell.exe where main paid one icacls.exe — noticeably slower per write,
+// pwsh.exe where main paid one icacls.exe — noticeably slower per write,
 // but it is the price of a hardening path that cannot silently skip repairing
 // the exact drift it is meant to repair.
 //
@@ -68,7 +69,7 @@ function powershellPrivateScript() {
     "    [void]$acl.SetAccessRuleProtection($true, $false)",
     "    $rule = [System.Security.AccessControl.FileSystemAccessRule]::new($sid, $fullControl, $none, $propagationNone, $allow)",
     "    [void]$acl.AddAccessRule($rule)",
-    "    [System.IO.File]::SetAccessControl($p, $acl)",
+    "    [IO.FileSystemAclExtensions]::SetAccessControl([IO.FileInfo]::new($p), $acl)",
     "  }",
     "} catch {",
     "  [Console]::Error.WriteLine($_.Exception.Message)",
@@ -176,7 +177,7 @@ function protectPrivateFilesWin32(paths) {
   const list = [...paths];
   try {
     execFileSync(
-      "powershell.exe",
+      pwsh(),
       powershellPrivateCommandArgs(),
       {
         env: windowsPowerShellEnvironment(list),
@@ -211,7 +212,7 @@ function protectPrivateFilesWin32Async(paths) {
     let timer;
     let stderr = "";
     const child = spawn(
-      "powershell.exe",
+      pwsh(),
       powershellPrivateArgs(),
       {
         env: windowsPowerShellEnvironment(list),
@@ -384,10 +385,10 @@ export function ensureProgramTreeReadable(programRoot) {
     "  $inheritance = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit",
     "  $propagation = [System.Security.AccessControl.PropagationFlags]::None",
     "  $allow = [System.Security.AccessControl.AccessControlType]::Allow",
-    "  $acl = [System.IO.Directory]::GetAccessControl($path)",
+    "  $acl = [IO.FileSystemAclExtensions]::GetAccessControl([IO.DirectoryInfo]::new($path))",
     "  $rule = [System.Security.AccessControl.FileSystemAccessRule]::new($users, $rights, $inheritance, $propagation, $allow)",
     "  [void]$acl.AddAccessRule($rule)",
-    "  [System.IO.Directory]::SetAccessControl($path, $acl)",
+    "  [IO.FileSystemAclExtensions]::SetAccessControl([IO.DirectoryInfo]::new($path), $acl)",
     "} catch {",
     "  [Console]::Error.WriteLine($_.Exception.Message)",
     "  exit 1",
@@ -396,7 +397,7 @@ export function ensureProgramTreeReadable(programRoot) {
   const encoded = Buffer.from(script, "utf16le").toString("base64");
   try {
     execFileSync(
-      "powershell.exe",
+      pwsh(),
       ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
       {
         env: windowsPowerShellRuntimeEnvironment({
@@ -421,7 +422,7 @@ export function privateFileIsProtected(target) {
     // Get-Acl lazy-loads Microsoft.PowerShell.Security, which can fail under
     // concurrent Windows processes. The .NET API returns the same FileSecurity
     // object without importing a PowerShell module.
-    "$acl = [System.IO.File]::GetAccessControl($env:CODEX_ROUTER_PRIVATE_FILE)",
+    "$acl = [IO.FileSystemAclExtensions]::GetAccessControl([IO.FileInfo]::new($env:CODEX_ROUTER_PRIVATE_FILE))",
     "$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value",
     "$rules = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))",
     "$fullControl = [System.Security.AccessControl.FileSystemRights]::FullControl",
@@ -433,7 +434,7 @@ export function privateFileIsProtected(target) {
   ].join("; ");
   try {
     return execFileSync(
-      "powershell.exe",
+      pwsh(),
       ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
       {
         encoding: "utf8",

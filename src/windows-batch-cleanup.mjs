@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { pwsh } from "./powershell.mjs";
 import path from "node:path";
 
 // taskkill can report failure after killing a waiting batch descendant: cmd
@@ -9,12 +9,9 @@ export function stopWindowsBatchChild(child, lifecycle) {
   if (!/^\d+$/u.test(lifecycle.createdTicks ?? "")) {
     return Promise.reject(new Error("Optional Windows child tree cleanup failed. Original batch root identity was unavailable."));
   }
-  const systemRoot = process.env.SystemRoot || process.env.WINDIR;
-  const shellPath = systemRoot && path.join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-  const shell = shellPath && existsSync(shellPath) ? shellPath : "powershell.exe";
   const deadline = Date.now() + 5_000;
   return new Promise((resolve, reject) => {
-    const witness = spawn(shell, [
+    const witness = spawn(pwsh(), [
       "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
       "-File", path.join(import.meta.dirname, "windows-batch-cleanup.ps1"),
       "-RootPid", String(child.pid), "-ParentPid", String(process.pid),

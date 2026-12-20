@@ -52,15 +52,19 @@ test("captured-output overflow returns a credential-free error without retrying 
   assert.equal((result.stdout + result.stderr).includes(canary), false);
 });
 
-test("missing PowerShell falls back; successful capture and doubled-input confirmation stay usable", () => {
+test("PowerShell 7 capture and doubled-input confirmation stay usable", () => {
   const result = child(`
     import assert from 'node:assert/strict'; import cp from 'node:child_process';
     import {syncBuiltinESMExports} from 'node:module';
     let attempts=0;
-    cp.execFileSync=(command)=>{attempts++;if(command==='powershell.exe'){const e=new Error('synthetic startup');e.code='ENOENT';throw e;}return process.env.FIXTURE_CAPTURED_KEY;};
+    cp.execFileSync=(command)=>{attempts++;assert.ok(command.endsWith('pwsh.exe'));return process.env.FIXTURE_CAPTURED_KEY;};
     syncBuiltinESMExports();
     const {promptForSecret}=await import('./src/secret-prompt.mjs');
     assert.equal(promptForSecret('Fixture key'),process.env.FIXTURE_CAPTURED_KEY);
+    assert.equal(attempts,1);
+    cp.execFileSync=()=>{attempts++;throw Object.assign(new Error('synthetic startup'),{code:'ENOENT'});};
+    syncBuiltinESMExports();
+    assert.throws(()=>promptForSecret('Fixture key'), /PowerShell 7 is required/);
     assert.equal(attempts,2);
     let step=0;
     const inputs=[process.env.FIXTURE_CAPTURED_KEY.repeat(2),'no',process.env.FIXTURE_CAPTURED_KEY];

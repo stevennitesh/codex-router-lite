@@ -1,3 +1,4 @@
+import { pwsh } from "../src/powershell.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -168,8 +169,7 @@ for (const gateway of ["healthy gateway", "optional spawn failure", ...(!foregro
       const recordPath = path.join(state, "service-process.json");
       const previousRecord = '{"version":1,"managed":true,"synthetic":"prior managed record"}\n';
       if (foreground) writeFileSync(recordPath, previousRecord);
-      const shell = path.join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-      const child = spawn(foreground ? shell : process.execPath, foreground
+      const child = spawn(foreground ? pwsh() : process.execPath, foreground
         ? ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(root, "model-router.ps1"), "codex", "start", "--foreground"]
         : [path.join(source, "src", "start.mjs")], {
         cwd: root,

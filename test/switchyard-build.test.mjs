@@ -1,3 +1,4 @@
+import { pwsh } from "../src/powershell.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -95,7 +96,7 @@ try {
     if (mode === "binary-path") inputs.binary = "../foreign.exe";
     writeFileSync(path.join(directory, "config/switchyard/source.lock"), JSON.stringify(inputs));
     for (const name of ["trace.jsonl", "build-path.txt"]) rmSync(path.join(directory, name), { force: true });
-    const result = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", wrapper], {
+    const result = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", wrapper], {
       encoding: "utf8", windowsHide: true, timeout: 15_000,
       env: { ...process.env, SWITCHYARD_BUILD_FIXTURE: directory, SWITCHYARD_BUILD_FAILURE: mode },
     });

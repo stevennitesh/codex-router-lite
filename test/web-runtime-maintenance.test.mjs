@@ -137,7 +137,7 @@ test("optional restoration occurs after accepted deployment and retains exact ha
   await assert.rejects(runWebMaintenance(f.options, f.dependencies), /plan changed after deployment/u);
 });
 
-test("Web maintenance reaches the guarded deployment body through the real Windows PowerShell File handoff", { skip: process.platform !== "win32" }, t => {
+test("Web maintenance reaches the guarded deployment body through the real PowerShell 7 File handoff", { skip: process.platform !== "win32" }, t => {
   const root = path.resolve(import.meta.dirname, ".."), scratch = path.join(root, ".tmp", "web-lifecycle-tests");
   mkdirSync(scratch, { recursive: true });
   const directory = mkdtempSync(path.join(scratch, "deployment-handoff-")), codexHome = path.join(directory, "codex");
@@ -166,8 +166,9 @@ try {
   assert.equal(result.status, 17, result.stderr);
   assert.match(result.stdout, /synthetic-refresh-complete/u);
   const missingManifest = `Installed Router manifest is missing at ${path.join(codexHome, "codex-router", "install-manifest.json")}.`;
-  // Windows PowerShell wraps its error display at the host's console width.
-  assert.ok(result.stderr.replace(/\s/gu, "").includes(missingManifest.replace(/\s/gu, "")), result.stderr);
+  // PowerShell 7 prefixes wrapped diagnostic lines with a margin.
+  const diagnostic = result.stderr.replace(/^\s*\|\s*/gmu, "");
+  assert.ok(diagnostic.replace(/\s/gu, "").includes(missingManifest.replace(/\s/gu, "")), result.stderr);
   assert.match(result.stderr, /Guarded Router deployment failed with status 1/u);
   // The real handoff may create only its scratch receipt; no deployment state
   // or service effects can precede the missing synthetic install manifest.

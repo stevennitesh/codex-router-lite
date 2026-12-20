@@ -1,3 +1,4 @@
+import { pwsh } from "../src/powershell.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -36,7 +37,7 @@ function Get-FileHash { param($LiteralPath,$Algorithm) [pscustomobject]@{Hash=('
 try { Get-CodexMaintenanceReopenIdentity | ConvertTo-Json -Compress } catch { [Console]::Error.Write('registration-rejected'); exit 1 }
 `);
   for (const scenario of ["current", "ambiguous-package", "ambiguous-app", "command-only"]) {
-    const result = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, scenario], { encoding: "utf8", windowsHide: true, timeout: 15_000 });
+    const result = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, scenario], { encoding: "utf8", windowsHide: true, timeout: 15_000 });
     if (scenario === "current") {
       assert.equal(result.status, 0, result.stderr); const identity = JSON.parse(result.stdout);
       assert.equal(identity.aumid, "OpenAI.Codex_family!Desktop"); assert.equal(identity.executable, "app/ChatGPT.exe");
@@ -89,7 +90,7 @@ Copy-Item -LiteralPath '${path.join(directory, "accepted.json").replaceAll("'", 
     const requestPath = path.join(operation, "request.json");
     writeFileSync(requestPath, JSON.stringify({ script: transaction, environment: {}, requireAcceptance: true, acceptanceKind: "web-runtime-maintenance",
       reopenCodex: scenario === "not-requested" ? null : identity, parameters: { InProcess: true, ExpectedRouterCommit: commit, CandidateBinary: binary, ExpectedBinarySha256: binaryHash, ExpectedCandidateSha256: candidateHash } }));
-    const result = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(directory, "deployment-worker.ps1"), "-RequestPath", requestPath], { encoding: "utf8", windowsHide: true, timeout: 20_000 });
+    const result = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(directory, "deployment-worker.ps1"), "-RequestPath", requestPath], { encoding: "utf8", windowsHide: true, timeout: 20_000 });
     const completed = JSON.parse(readFileSync(resultPath, "utf8"));
     assert.doesNotMatch(JSON.stringify(completed), /PRIVATE_(?:ACTIVATION|REGISTRATION)_CANARY/u);
     const deploymentFailed = ["deployment-failure", "acceptance-failure"].includes(scenario);

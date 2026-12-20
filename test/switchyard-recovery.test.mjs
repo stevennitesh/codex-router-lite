@@ -1,3 +1,4 @@
+import { pwsh } from "../src/powershell.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -41,7 +42,7 @@ function fixture({ unicodePaths = false } = {}) {
   const save = () => { writeFileSync(metadataFile, JSON.stringify(metadata)); writeFileSync(resultFile, JSON.stringify(result)); };
   save();
   const run = preview => {
-    const child = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+    const child = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
       path.join(root, "test/fixtures/switchyard-recovery.ps1"), "-CodeRoot", root, "-FixtureRoot", dir, ...(preview ? ["-Preview"] : [])],
     { encoding: "utf8", timeout: 15_000 });
     assert.equal(child.status, 0, child.stderr);
@@ -189,7 +190,7 @@ function consumerFixture(mode, scenario, configure) {
     writeFileSync(path.join(snapshot, "rollback.json"), JSON.stringify(metadata));
     writeFileSync(path.join(dir, "verdicts.json"), JSON.stringify(context.verdicts));
     const before = Object.fromEntries(runtimeFiles.map(name => [name, readFileSync(path.join(runtime, name), "utf8")]));
-    const child = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+    const child = spawnSync(pwsh(), ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
       path.join(root, "test/fixtures/switchyard-recovery.ps1"), "-CodeRoot", root, "-FixtureRoot", dir, "-Mode", mode, "-Case", scenario],
     { encoding: "utf8", timeout: 15_000, env: { ...process.env, CODEX_HOME: path.join(dir, "home"), MODEL_ROUTER_STATE_DIR: state, CODEX_ROUTER_STATE_DIR: state } });
     assert.equal(child.status, 0, child.stderr);
