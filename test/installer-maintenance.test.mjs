@@ -47,11 +47,11 @@ function pythonFixtureTool() {
     compiledTool = { directory, executable };
     return executable;
   } catch (error) {
-    rmSync(directory, { recursive: true, force: true });
+    removeFixture(directory);
     throw error;
   }
 }
-after(() => { if (compiledTool) rmSync(compiledTool.directory, { recursive: true, force: true }); });
+after(() => { if (compiledTool) removeFixture(compiledTool.directory); });
 
 function fixture(tool, { mode = "dependencies", broken = false, failService = false } = {}) {
   const compiled = pythonFixtureTool();
@@ -117,7 +117,7 @@ catch { [IO.File]::WriteAllText(${quote(errorFile)}, $_.Exception.Message, (New-
     };
     return { directory, source, home, trace, environment, run, calls: () => readFileSync(trace, "utf8").trim().split(/\r?\n/u).filter(Boolean) };
   } catch (error) {
-    rmSync(directory, { recursive: true, force: true });
+    removeFixture(directory);
     throw error;
   }
 }
@@ -374,7 +374,7 @@ test("rollback preparation reaches both current and retained installer contracts
       }
       if (scenario === "failure") assert.match(outcome.error, /fixture preparation failure/u);
       else assert.equal(outcome.error, null);
-    } finally { rmSync(directory, { recursive: true, force: true }); }
+    } finally { removeFixture(directory); }
   }
 });
 
@@ -454,9 +454,9 @@ exit 0
     };
     const snapshot = () => ({ head: git("rev-parse", "HEAD"), branch: git("branch", "--show-current"), rollback: git("rev-parse", "refs/codex-router/rollback"), origin: git("remote", "get-url", "origin"),
       files: git("ls-files", "-z").split("\0").filter(Boolean).map(file => [file, existsSync(path.join(source, file)) ? readFileSync(path.join(source, file)) : null]) });
-    const dispose = () => { assert.equal(path.dirname(directory), parent); assert.match(path.basename(directory), /^owned-/u); rmSync(directory, { recursive: true, force: true }); };
+    const dispose = () => { assert.equal(path.dirname(directory), parent); assert.match(path.basename(directory), /^owned-/u); removeFixture(directory); };
     return { source, directory, remote, environment, a, b, git, run, snapshot, calls: () => jsonLines(trace), gitCalls: () => jsonLines(gitTrace).filter(e => e.event === "start").map(e => e.argv), dispose };
-  } catch (error) { rmSync(directory, { recursive: true, force: true }); throw error; }
+  } catch (error) { removeFixture(directory); throw error; }
 }
 
 test("standalone and normal deferred updates preserve forced tracked edits and detached branch", { skip: !windows }, () => {
@@ -681,7 +681,7 @@ test("real offline Node and Python promote together, preserve npm scripts and re
     assert.equal(realpathSync.native(imports[2].directory), realpathSync.native(path.join(f.source, "node_modules/fixture-dependency")));
     assert.equal(f.calls().filter(call => call === "node\tsrc/install-plan.mjs\tverify-node").length, 0);
     assert.equal(existsSync(path.join(f.source, "node_modules/fixture-dependency/installed-by-script")), true);
-    const imported = execFileSync(process.execPath, ["--input-type=module", "-e", "import{createRequire}from'node:module';console.log(createRequire(process.cwd()+'/package.json')('fixture-dependency').ready)"], { cwd: f.source, env: f.environment, encoding: "utf8" });
+    const imported = execFileSync(process.execPath, ["--input-type=module", "-e", "import{createRequire}from'node:module';console.log(JSON.stringify(createRequire(process.cwd()+'/package.json')('fixture-dependency').ready))"], { cwd: f.source, env: f.environment, encoding: "utf8" });
     assert.equal(imported.trim(), "true");
     assert.ok(!readdirSync(f.source).some(name => /^\.(?:node-deps|venv)-(?:candidate|previous|failed)-/u.test(name)));
   } finally { removeFixture(f.directory); }
