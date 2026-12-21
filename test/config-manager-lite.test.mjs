@@ -203,7 +203,7 @@ process.stdout.write(JSON.stringify({result,error,actions,commands,verifications
   writePrivateFile(path.join(f.state, "caller-secret"), "a".repeat(48));
   const result = spawnSync(process.execPath, ["--input-type=module", "-e", code], {
     // Real journal transitions harden and verify each staging file. Each
-    // scenario has its own 30-second test budget; leave time for fixture cleanup.
+    // scenario reserves time outside the subprocess timeout for fixture cleanup.
     cwd: root, encoding: "utf8", windowsHide: true, timeout: rotationTimeout,
     env: { ...process.env, ...f.env, TEST_ROLLBACK: rollback ? "1" : "0" },
   });
